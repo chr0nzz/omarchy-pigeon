@@ -6,11 +6,12 @@
   "author": "xyzlab",
   "license": "MIT",
   "description": "ntfy inbox in the bar. Streams messages from ntfy.sh or your own server into a themed panel with topic tabs, search, toasts, unread badge, click and http actions, attachments, and a compose box. Token or basic auth.",
-  "kinds": ["service", "bar-widget"],
+  "kinds": ["service", "bar-widget", "panel"],
   "keepLoaded": true,
   "entryPoints": {
     "service": "Service.qml",
-    "barWidget": "BarWidget.qml"
+    "barWidget": "BarWidget.qml",
+    "panel": "Panel.qml"
   },
   "barWidget": {
     "displayName": "Pigeon",

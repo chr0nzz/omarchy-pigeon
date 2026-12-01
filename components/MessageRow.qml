@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "../Model.js" as Model
 
@@ -12,9 +13,9 @@ CursorSurface {
   property bool showTopic: true
   property bool allowHttp: false
   property var service: null
-  property color fg: Color.foreground
+  property color fg: Commons.Color.foreground
   property color dim: Qt.darker(fg, 1.5)
-  property color urgentColor: Color.urgent
+  property color urgentColor: Commons.Color.urgent
   property string fontFamily: Style.font.family
   property double nowMs: Date.now()
 

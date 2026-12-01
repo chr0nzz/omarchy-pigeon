@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -23,14 +24,15 @@ BarWidget {
   readonly property bool countVisible: !vertical && showCount && (unread > 0 || showZero)
   readonly property color glyphColor: {
     var base = button.foreground
-    if (urgent > 0) return root.bar ? root.bar.urgent : Color.urgent
-    if (unread > 0) return Color.accent
+    if (urgent > 0) return root.bar ? root.bar.urgent : Commons.Color.urgent
+    if (unread > 0) return Commons.Color.accent
     return base
   }
   readonly property string tooltip: {
+    if (!service) return "Open Pigeon inbox"
     var parts = []
     parts.push(unread === 0 ? "No unread messages" : (unread === 1 ? "1 unread message" : unread + " unread messages"))
-    if (service) parts.push(service.statusLine)
+    parts.push(service.statusLine)
     if (muted) parts.push(Model.muteLabel(service.muteUntil, service.nowMs))
     return parts.join(" · ")
   }
@@ -55,7 +57,13 @@ BarWidget {
   }
 
   function togglePanel() {
-    if (panelLoader.item && panelLoader.item.toggle) panelLoader.item.toggle()
+    if (service && panelLoader.item) {
+      panelLoader.item.toggle()
+      return
+    }
+    var window = button.QsWindow.window
+    var payload = JSON.stringify({ screen: window && window.screen ? window.screen.name : "" })
+    Quickshell.execDetached(["omarchy-shell", "shell", "toggle", moduleName, payload])
   }
 
   readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
@@ -98,17 +106,17 @@ BarWidget {
     bar: root.bar
     labelVisible: false
     hasVisualContent: true
-    dimmed: root.muted || (!root.connected && root.unread === 0)
+    dimmed: root.muted || (!!root.service && !root.connected && root.unread === 0)
     tooltipText: root.tooltip
     horizontalMargin: root.countVisible ? 6 : 0
     fixedWidth: root.vertical ? -1 : (root.countVisible ? content.implicitWidth + Style.spaceReal(12) : Style.bar.iconSlot)
     fixedHeight: root.vertical ? Style.bar.iconSlot : -1
 
     onPressed: function(b) {
-      if (!root.service) return
-      if (b === Qt.RightButton) root.service.markAllRead("")
+      if (b === Qt.LeftButton) root.togglePanel()
+      else if (!root.service) return
+      else if (b === Qt.RightButton) root.service.markAllRead("")
       else if (b === Qt.MiddleButton) root.service.toggleMute()
-      else root.togglePanel()
     }
 
     Row {

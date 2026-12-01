@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Controls
 import Quickshell
+import Quickshell.Hyprland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 import "components"
@@ -15,10 +17,25 @@ Panel {
   property var anchorItem: null
   property var hostWidget: null
   property var service: null
+  property var shell: null
+  property var standaloneScreen: null
   property bool openedFromHotkey: false
   readonly property var barIdentity: hostWidget || root
+  settings: root.shell && root.service ? root.service.settings : ({})
 
-  function open() {
+  function open(payloadJson) {
+    if (root.shell) {
+      var requestedScreen = ""
+      if (payloadJson) {
+        try { requestedScreen = JSON.parse(payloadJson)?.screen || "" } catch (e) {}
+      }
+      var focusedScreen = Hyprland.focusedMonitor?.name || ""
+      standaloneScreen = Quickshell.screens.find(function(screen) {
+        return screen.name === requestedScreen
+      }) || Quickshell.screens.find(function(screen) {
+        return screen.name === focusedScreen
+      }) || Quickshell.screens[0] || null
+    }
     openedFromHotkey = false
     root.controller.show()
     setCenterHoverRevealSuppressed(false)
@@ -74,10 +91,10 @@ Panel {
     }
   }
 
-  readonly property color fg: bar ? bar.foreground : Color.foreground
+  readonly property color fg: bar ? bar.foreground : Commons.Color.foreground
   readonly property color dim: Qt.darker(fg, 1.5)
-  readonly property color urgentColor: bar ? bar.urgent : Color.urgent
-  readonly property color accent: Color.accent
+  readonly property color urgentColor: bar ? bar.urgent : Commons.Color.urgent
+  readonly property color accent: Commons.Color.accent
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
   property string topicFilter: ""
@@ -403,7 +420,8 @@ Panel {
     if (dAuth === "basic" && dUser.trim() === "") return failSettings("Basic auth needs a username")
     var max = parseInt(dMaxMessages, 10)
     if (!isFinite(max) || max < 20) return failSettings("Keep at least 20 messages")
-    if (!root.bar || !root.bar.shell || typeof root.bar.shell.updateEntryInline !== "function")
+    var settingsShell = root.shell || (root.bar ? root.bar.shell : null)
+    if (!settingsShell || typeof settingsShell.updateEntryInline !== "function")
       return failSettings("Shell refused the update")
 
     var entry = {}
@@ -424,7 +442,8 @@ Panel {
     entry.glyph = dGlyph.trim()
     entry.backfill = dBackfill.trim() || "all"
     entry.maxMessages = Math.min(2000, max)
-    root.bar.shell.updateEntryInline(root.moduleName, entry)
+    if (settingsShell.updateEntryInline(root.moduleName, entry) === false)
+      return failSettings("Shell refused the update")
     settingsError = false
     settingsStatus = "Saved"
     settingsOpen = false
@@ -484,6 +503,9 @@ Panel {
     anchorItem: root.anchorItem
     owner: root.barIdentity
     bar: root.bar
+    screen: root.standaloneScreen || (anchorWindow ? anchorWindow.screen : null)
+    margin: root.shell && root.shell.bar && root.shell.bar.position === "top"
+      ? Style.gapsOut + root.shell.bar.barSizeFor(screen ? screen.name : "") : Style.gapsOut
     open: root.opened
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(517))
@@ -1247,9 +1269,9 @@ Panel {
         selectedIndex: root.confirmIndex
         message: root.topicFilter ? "Delete every message in #" + root.topicFilter + "?" : "Delete every message in the inbox?"
         confirmText: "Delete"
-        background: Color.popups.background
+        background: Commons.Color.popups.background
         foreground: root.fg
-        scrim: Util.alpha(Color.popups.background, 0.75)
+        scrim: Util.alpha(Commons.Color.popups.background, 0.75)
         selectedBackground: Style.hoverFillFor(root.fg, root.accent)
         selectedText: root.accent
         fontFamily: root.fontFamily

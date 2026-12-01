@@ -18,12 +18,12 @@ Item {
   readonly property string previewDir: (Quickshell.env("XDG_CACHE_HOME") || home + "/.cache") + "/omarchy/pigeon/previews"
 
   readonly property var defaults: manifest && manifest.barWidget && manifest.barWidget.defaults ? manifest.barWidget.defaults : ({})
-  readonly property var settings: resolveSettings(shell ? (shell.barConfig || shell.shellConfig) : null)
+  readonly property var widgetEntry: findEntry(shell ? (shell.barConfig || shell.shellConfig) : null)
+  readonly property var settings: resolveSettings(widgetEntry)
 
-  function resolveSettings(config) {
+  function resolveSettings(entry) {
     var merged = {}
     for (var d in defaults) merged[d] = defaults[d]
-    var entry = findEntry(config)
     if (entry) for (var k in entry) if (k !== "id") merged[k] = entry[k]
     return merged
   }
@@ -33,7 +33,7 @@ Item {
     var key = Util.canonicalWidgetId(pluginId)
     var bar = config.bar && typeof config.bar === "object" ? config.bar : config
     var layout = bar && bar.layout && typeof bar.layout === "object" ? bar.layout : null
-    var sections = ["left", "center", "right"]
+    var sections = ["left", "centerBegin", "center", "centerEnd", "right", "tray"]
     if (layout) {
       for (var s = 0; s < sections.length; s++) {
         var arr = layout[sections[s]]
@@ -68,7 +68,9 @@ Item {
   }
 
   readonly property string server: Model.normalizeServer(setting("server", "https://ntfy.sh"))
-  readonly property var topics: Model.parseTopics(setting("topics", ""))
+  readonly property var configuredTopics: widgetEntry
+    ? Model.parseTopics(widgetEntry.topics ?? defaults.topics) : null
+  readonly property var topics: configuredTopics || []
   readonly property string authMode: String(setting("auth", "none")).toLowerCase()
   readonly property string authHeader: Model.authHeader(authMode, setting("token", ""), setting("username", ""), setting("password", ""))
   readonly property bool toastsEnabled: boolSetting("toasts", true)
@@ -82,10 +84,11 @@ Item {
   readonly property bool configured: server !== "" && topics.length > 0
 
   property var subscribedTopics: []
-  onTopicsChanged: if (stateLoaded) reconcileTopics()
+  onConfiguredTopicsChanged: if (stateLoaded) reconcileTopics()
 
   function reconcileTopics() {
-    var current = topics.slice()
+    if (configuredTopics === null) return
+    var current = configuredTopics.slice()
     var removed = []
     for (var i = 0; i < subscribedTopics.length; i++) {
       if (current.indexOf(subscribedTopics[i]) === -1) removed.push(subscribedTopics[i])
