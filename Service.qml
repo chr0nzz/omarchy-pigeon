@@ -561,7 +561,7 @@ Item {
   function sendToast(msg) {
     var tag = nextToastTag()
     rememberToast(msg.id, tag)
-    queueToast(Model.toastRequest(msg, pluginId, tag), null)
+    queueToast(Model.toastRequest(msg, pluginId, tag), null, tag)
   }
 
   function sendSummaryToast() {
@@ -577,11 +577,13 @@ Item {
       root.summarySending = false
       if (id > 0) root.summaryToastId = id
       if (root.summaryDirty) root.sendSummaryToast()
-    })
+    }, summaryTag)
   }
 
-  function queueToast(request, done) {
-    toastQueue = toastQueue.concat([{ request: request, done: done }])
+  property int toastEpoch: 0
+
+  function queueToast(request, done, tag) {
+    toastQueue = toastQueue.concat([{ request: request, done: done, tag: tag }])
     runToastQueue()
   }
 
@@ -591,6 +593,8 @@ Item {
     toastQueue = toastQueue.slice(1)
     toastProc.request = next.request
     toastProc.done = next.done
+    toastProc.tag = next.tag
+    toastProc.epoch = toastEpoch
     toastProc.running = true
   }
 
@@ -603,18 +607,23 @@ Item {
     id: toastProc
     property var request: null
     property var done: null
+    property string tag: ""
+    property int epoch: 0
     environment: ({ PIGEON_TOAST: request ? JSON.stringify(request) : "" })
-    command: ["bash", "-c", 'printf "%s" "$PIGEON_TOAST" | { unset PIGEON_TOAST; exec python3 -I "$1"; }', "pigeon-toast", root.toastScript]
+    command: ["bash", "-c", 'exec 0<<<"$PIGEON_TOAST"; unset PIGEON_TOAST; exec python3 -I "$1"', "pigeon-toast", root.toastScript]
     stdout: StdioCollector {
       id: toastOut
       waitForEnd: true
     }
     onExited: function(exitCode) {
-      var id = exitCode === 0 ? parseInt(String(toastOut.text || "").trim(), 10) || 0 : 0
-      if (!(id > 0) && request) root.fallbackToast(request)
+      var stale = epoch !== root.toastEpoch
+      var id = !stale && exitCode === 0 ? parseInt(String(toastOut.text || "").trim(), 10) || 0 : 0
+      if (stale) root.dismissToast(tag)
+      else if (!(id > 0) && request) root.fallbackToast(request)
       var finished = done
       request = null
       done = null
+      tag = ""
       if (finished) finished(id)
       root.runToastQueue()
     }
@@ -652,6 +661,8 @@ Item {
     var queued = toastQueue
     toastQueue = []
     for (var q = 0; q < queued.length; q++) if (queued[q].done) queued[q].done(0)
+    toastEpoch++
+    if (toastProc.running) toastProc.running = false
   }
 
   function messageById(id) {
