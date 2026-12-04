@@ -85,6 +85,8 @@ omarchy bar set xyzlab.pigeon topics alerts,backups,home
 
 Auth and topic errors (401, 403, 404) show in the panel header and retry once a minute.
 
+Changing the server, the token, or the basic auth username starts a fresh inbox and loads history for the new login. Changing the server or any credential drops read sync clears that have not been sent yet.
+
 Read sync errors show in the panel header too. A 403 stops read sync for that topic, a 401 or 404 stops it for the server, until settings change. Each clear counts as a published message against the server's rate limit and daily quota, so marking a large inbox read can hit a 429 on ntfy.sh.
 
 ## Usage

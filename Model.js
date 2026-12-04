@@ -164,6 +164,21 @@ function authHeader(mode, token, username, password) {
   return ""
 }
 
+function accountId(server, mode, token, username) {
+  var s = normalizeServer(server)
+  if (!s) return ""
+  var m = String(mode || "none").toLowerCase()
+  if (m === "token" || m === "bearer") {
+    var t = String(token || "").trim()
+    return t ? s + "\ntoken\n" + t : ""
+  }
+  if (m === "basic" || m === "password") {
+    var u = String(username || "")
+    return u ? s + "\nbasic\n" + u : ""
+  }
+  return s + "\nnone"
+}
+
 function sinceParam(cursorTime, backfill) {
   var c = Number(cursorTime)
   if (isFinite(c) && c > 0) return String(Math.floor(c))

@@ -89,6 +89,22 @@ test("authHeader builds bearer and basic headers", () => {
   assert.equal(Model.authHeader(undefined, "tk"), "")
 })
 
+test("accountId separates servers and logins but not passwords", () => {
+  const anon = Model.accountId("ntfy.sh/", "none", "tk_a", "alice")
+  assert.equal(anon, "https://ntfy.sh\nnone")
+  assert.equal(Model.accountId("https://ntfy.sh", undefined), anon)
+  assert.notEqual(Model.accountId("https://ntfy.example", "none"), anon)
+  assert.equal(Model.accountId("https://ntfy.sh", "token", " tk_a "), "https://ntfy.sh\ntoken\ntk_a")
+  assert.equal(Model.accountId("https://ntfy.sh", "bearer", "tk_a"), Model.accountId("https://ntfy.sh", "token", "tk_a"))
+  assert.notEqual(Model.accountId("https://ntfy.sh", "token", "tk_b"), Model.accountId("https://ntfy.sh", "token", "tk_a"))
+  assert.equal(Model.accountId("https://ntfy.sh", "basic", "tk_a", "alice"), "https://ntfy.sh\nbasic\nalice")
+  assert.equal(Model.accountId("https://ntfy.sh", "password", "", "alice"), Model.accountId("https://ntfy.sh", "basic", "", "alice"))
+  assert.notEqual(Model.accountId("https://ntfy.sh", "basic", "", "bob"), Model.accountId("https://ntfy.sh", "basic", "", "alice"))
+  assert.equal(Model.accountId("https://ntfy.sh", "token", ""), "")
+  assert.equal(Model.accountId("https://ntfy.sh", "basic", "", ""), "")
+  assert.equal(Model.accountId("", "none"), "")
+})
+
 test("pickCursors keeps only allowed topics with a positive time", () => {
   const raw = { alerts: 100, home: "200", evil: 1, "a/b": 5, zero: 0, junk: "x" }
   assert.deepEqual(Model.pickCursors(raw, ["alerts", "home", "zero", "junk", "a/b", "missing"]), { alerts: 100, home: 200 })

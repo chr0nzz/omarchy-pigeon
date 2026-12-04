@@ -106,6 +106,31 @@ Item {
   }
   readonly property bool authIncomplete: authMode !== "none" && authHeader === ""
 
+  readonly property string accountKey: {
+    var id = widgetEntry && !authIncomplete ? Model.accountId(server, authMode, setting("token", ""), setting("username", "")) : ""
+    return id ? Qt.md5(id) : ""
+  }
+  property string stateAccount: ""
+  onAccountKeyChanged: if (stateLoaded) reconcileAccount()
+
+  function reconcileAccount() {
+    if (!accountKey || accountKey === stateAccount) return
+    var switched = stateAccount !== ""
+    stateAccount = accountKey
+    if (switched) resetInbox()
+    scheduleSave()
+  }
+
+  function resetInbox() {
+    dismissAllToasts()
+    messages = []
+    cursors = ({})
+    cursorTime = 0
+    tombstones = ({})
+    actionStates = ({})
+    recount()
+  }
+
   readonly property string connectionKey: server + "\n" + topics.join(",") + "\n" + authHeader + "\n" + backfill
   onConnectionKeyChanged: if (stateLoaded) reconnectSoon.restart()
 
@@ -225,10 +250,12 @@ Item {
       tombstones = Model.lastKeys(parsed.tombstones, Model.LIMITS.tombstones)
       muteUntil = Number(parsed.muteUntil || 0)
       if (muteUntil > 0 && muteUntil < Date.now()) muteUntil = 0
+      stateAccount = typeof parsed.account === "string" ? parsed.account : ""
     }
     recount()
     if (!stateLoaded) {
       stateLoaded = true
+      reconcileAccount()
       if (subscribedTopics.length === 0) {
         var seen = {}
         for (var m = 0; m < messages.length; m++) if (messages[m]) seen[messages[m].topic] = true
@@ -252,6 +279,7 @@ Item {
     var payload = {
       version: 1,
       savedAt: Date.now(),
+      account: stateAccount,
       cursorTime: cursorTime,
       cursors: cursors,
       subscribedTopics: subscribedTopics,
@@ -325,6 +353,7 @@ Item {
     lastHttpBody = ""
     lastStderr = ""
     status = reconnectAttempts > 0 ? "reconnecting" : "connecting"
+    streamProc.account = accountKey
     streamProc.streamUrl = Model.subscribeUrl(server, topics, since)
     streamProc.running = true
     watchdog.restart()
@@ -346,6 +375,7 @@ Item {
 
   Process {
     id: streamProc
+    property string account: ""
     property string streamUrl: ""
     environment: ({ PIGEON_AUTH: root.authHeader, PIGEON_URL: Model.curlUrlConfig(streamUrl) })
     command: ["bash", "-c",
@@ -398,6 +428,7 @@ Item {
   }
 
   function handleLine(line) {
+    if (streamProc.account !== accountKey) return
     watchdog.restart()
     lastEventAt = Date.now()
     var parsed = Model.parseStreamLine(line)
