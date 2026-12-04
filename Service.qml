@@ -666,17 +666,18 @@ Item {
   property string clearScope: ""
   readonly property string clearKey: widgetEntry ? server + "\n" + authHeader + "\n" + syncRead : ""
   onClearKeyChanged: {
-    if (!clearKey || clearKey === clearScope) return
-    clearScope = clearKey
+    if (clearKey === clearScope) return
     clearEpoch++
-    clearStopped = ({})
-    syncError = ""
     clearQueue = []
     if (clearProc.running) clearProc.running = false
+    if (!clearKey) return
+    clearScope = clearKey
+    clearStopped = ({})
+    syncError = ""
   }
 
   function queueClears(list) {
-    if (!syncRead || clearStopped["*"] === true || !server || authIncomplete) return
+    if (!clearKey || !syncRead || clearStopped["*"] === true || !server || authIncomplete) return
     var jobs = []
     for (var i = 0; i < list.length; i++) {
       var topic = list[i].topic
