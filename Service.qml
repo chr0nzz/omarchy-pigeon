@@ -115,9 +115,8 @@ Item {
 
   function reconcileAccount() {
     if (!accountKey || accountKey === stateAccount) return
-    var switched = stateAccount !== ""
     stateAccount = accountKey
-    if (switched) resetInbox()
+    resetInbox()
     scheduleSave()
   }
 
@@ -128,6 +127,8 @@ Item {
     cursorTime = 0
     tombstones = ({})
     actionStates = ({})
+    ownIds = ({})
+    ownPending = []
     recount()
   }
 
