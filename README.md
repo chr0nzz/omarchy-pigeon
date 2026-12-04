@@ -90,8 +90,6 @@ Read sync errors show in the panel header too. A 403 stops read sync for that to
 ## Usage
 
 Bar pill: left click opens the inbox, right click marks everything read, middle click toggles mute.
-On a replacement bar, left click opens the inbox on that display. The unread badge, right click,
-and middle click require the built-in bar.
 
 | Key | Action |
 | --- | --- |

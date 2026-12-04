@@ -29,10 +29,9 @@ BarWidget {
     return base
   }
   readonly property string tooltip: {
-    if (!service) return "Open Pigeon inbox"
     var parts = []
     parts.push(unread === 0 ? "No unread messages" : (unread === 1 ? "1 unread message" : unread + " unread messages"))
-    parts.push(service.statusLine)
+    if (service) parts.push(service.statusLine)
     if (muted) parts.push(Model.muteLabel(service.muteUntil, service.nowMs))
     return parts.join(" · ")
   }
@@ -57,13 +56,7 @@ BarWidget {
   }
 
   function togglePanel() {
-    if (service && panelLoader.item) {
-      panelLoader.item.toggle()
-      return
-    }
-    var window = button.QsWindow.window
-    var payload = JSON.stringify({ screen: window && window.screen ? window.screen.name : "" })
-    Quickshell.execDetached(["omarchy-shell", "shell", "toggle", moduleName, payload])
+    if (panelLoader.item && panelLoader.item.toggle) panelLoader.item.toggle()
   }
 
   readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
@@ -106,17 +99,17 @@ BarWidget {
     bar: root.bar
     labelVisible: false
     hasVisualContent: true
-    dimmed: root.muted || (!!root.service && !root.connected && root.unread === 0)
+    dimmed: root.muted || (!root.connected && root.unread === 0)
     tooltipText: root.tooltip
     horizontalMargin: root.countVisible ? 6 : 0
     fixedWidth: root.vertical ? -1 : (root.countVisible ? content.implicitWidth + Style.spaceReal(12) : Style.bar.iconSlot)
     fixedHeight: root.vertical ? Style.bar.iconSlot : -1
 
     onPressed: function(b) {
-      if (b === Qt.LeftButton) root.togglePanel()
-      else if (!root.service) return
-      else if (b === Qt.RightButton) root.service.markAllRead("")
+      if (!root.service) return
+      if (b === Qt.RightButton) root.service.markAllRead("")
       else if (b === Qt.MiddleButton) root.service.toggleMute()
+      else root.togglePanel()
     }
 
     Row {

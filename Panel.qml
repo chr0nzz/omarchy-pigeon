@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import Quickshell
-import Quickshell.Hyprland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -17,25 +16,10 @@ Panel {
   property var anchorItem: null
   property var hostWidget: null
   property var service: null
-  property var shell: null
-  property var standaloneScreen: null
   property bool openedFromHotkey: false
   readonly property var barIdentity: hostWidget || root
-  settings: root.shell && root.service ? root.service.settings : ({})
 
-  function open(payloadJson) {
-    if (root.shell) {
-      var requestedScreen = ""
-      if (payloadJson) {
-        try { requestedScreen = JSON.parse(payloadJson)?.screen || "" } catch (e) {}
-      }
-      var focusedScreen = Hyprland.focusedMonitor?.name || ""
-      standaloneScreen = Quickshell.screens.find(function(screen) {
-        return screen.name === requestedScreen
-      }) || Quickshell.screens.find(function(screen) {
-        return screen.name === focusedScreen
-      }) || Quickshell.screens[0] || null
-    }
+  function open() {
     openedFromHotkey = false
     root.controller.show()
     setCenterHoverRevealSuppressed(false)
@@ -420,8 +404,7 @@ Panel {
     if (dAuth === "basic" && dUser.trim() === "") return failSettings("Basic auth needs a username")
     var max = parseInt(dMaxMessages, 10)
     if (!isFinite(max) || max < 20) return failSettings("Keep at least 20 messages")
-    var settingsShell = root.shell || (root.bar ? root.bar.shell : null)
-    if (!settingsShell || typeof settingsShell.updateEntryInline !== "function")
+    if (!root.bar || !root.bar.shell || typeof root.bar.shell.updateEntryInline !== "function")
       return failSettings("Shell refused the update")
 
     var entry = {}
@@ -442,8 +425,7 @@ Panel {
     entry.glyph = dGlyph.trim()
     entry.backfill = dBackfill.trim() || "all"
     entry.maxMessages = Math.min(2000, max)
-    if (settingsShell.updateEntryInline(root.moduleName, entry) === false)
-      return failSettings("Shell refused the update")
+    root.bar.shell.updateEntryInline(root.moduleName, entry)
     settingsError = false
     settingsStatus = "Saved"
     settingsOpen = false
@@ -503,9 +485,6 @@ Panel {
     anchorItem: root.anchorItem
     owner: root.barIdentity
     bar: root.bar
-    screen: root.standaloneScreen || (anchorWindow ? anchorWindow.screen : null)
-    margin: root.shell && root.shell.bar && root.shell.bar.position === "top"
-      ? Style.gapsOut + root.shell.bar.barSizeFor(screen ? screen.name : "") : Style.gapsOut
     open: root.opened
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(517))
