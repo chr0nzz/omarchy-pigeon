@@ -630,11 +630,17 @@ Item {
   property var clearQueue: []
   property var clearStopped: ({})
   property string syncError: ""
-  readonly property string clearKey: server + "\n" + authHeader + "\n" + syncRead
+  property int clearEpoch: 0
+  property string clearScope: ""
+  readonly property string clearKey: widgetEntry ? server + "\n" + authHeader + "\n" + syncRead : ""
   onClearKeyChanged: {
+    if (!clearKey || clearKey === clearScope) return
+    clearScope = clearKey
+    clearEpoch++
     clearStopped = ({})
     syncError = ""
-    if (!syncRead) clearQueue = []
+    clearQueue = []
+    if (clearProc.running) clearProc.running = false
   }
 
   function queueClears(list) {
@@ -644,7 +650,7 @@ Item {
       var topic = list[i].topic
       if (clearStopped[topic] === true) continue
       var url = Model.clearUrl(server, topic, Model.sequenceOf(list[i]))
-      if (url) jobs.push({ topic: topic, url: url, auth: authHeader })
+      if (url) jobs.push({ topic: topic, url: url, auth: authHeader, epoch: clearEpoch })
     }
     if (!jobs.length) return
     clearQueue = clearQueue.concat(jobs).slice(-Model.LIMITS.clearQueue)
@@ -655,8 +661,10 @@ Item {
     while (!clearProc.running && clearQueue.length) {
       var job = clearQueue[0]
       clearQueue = clearQueue.slice(1)
+      if (job.epoch !== clearEpoch) continue
       var config = Model.curlUrlConfig(job.url)
       if (!config) continue
+      clearProc.epoch = job.epoch
       clearProc.topic = job.topic
       clearProc.auth = job.auth
       clearProc.urlConfig = config
@@ -664,7 +672,11 @@ Item {
     }
   }
 
-  function finishClear(exitCode, code, topic) {
+  function finishClear(exitCode, code, topic, epoch) {
+    if (epoch !== clearEpoch) {
+      runNextClear()
+      return
+    }
     var outcome = Model.clearOutcome(exitCode, code, topic)
     if (outcome.ok) {
       if (syncError && Object.keys(clearStopped).length === 0) syncError = ""
@@ -684,6 +696,7 @@ Item {
 
   Process {
     id: clearProc
+    property int epoch: 0
     property string topic: ""
     property string auth: ""
     property string urlConfig: ""
@@ -697,7 +710,7 @@ Item {
       id: clearOut
       waitForEnd: true
     }
-    onExited: function(exitCode) { root.finishClear(exitCode, parseInt(String(clearOut.text || "").trim(), 10) || 0, topic) }
+    onExited: function(exitCode) { root.finishClear(exitCode, parseInt(String(clearOut.text || "").trim(), 10) || 0, topic, epoch) }
   }
 
   function applyRemoteClear(sequenceId, topic) {
@@ -1115,6 +1128,7 @@ Item {
   }
 
   Component.onCompleted: {
+    clearScope = clearKey
     mkdirProc.running = true
     previewDirProc.running = true
   }
