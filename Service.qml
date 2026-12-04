@@ -33,7 +33,7 @@ Item {
     var key = Util.canonicalWidgetId(pluginId)
     var bar = config.bar && typeof config.bar === "object" ? config.bar : config
     var layout = bar && bar.layout && typeof bar.layout === "object" ? bar.layout : null
-    var sections = ["left", "centerBegin", "center", "centerEnd", "right", "tray"]
+    var sections = Util.barSections
     if (layout) {
       for (var s = 0; s < sections.length; s++) {
         var arr = layout[sections[s]]
