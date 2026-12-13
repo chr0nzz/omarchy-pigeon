@@ -723,3 +723,18 @@ test("switching to the oldest hidden inbox restores it when the stash is full", 
   assert.equal(taken.snapshot.messages[0].id, "x1")
   assert.deepEqual(Object.keys(next).sort(), [KEY_B, KEY_C, KEY_D].sort())
 })
+
+test("capMessages caps shown and hidden topics separately", () => {
+  const list = []
+  for (let i = 0; i < 15; i++) list.push(msg({ id: "h" + i, topic: "removed", time: 100 - i }))
+  for (let i = 0; i < 5; i++) list.push(msg({ id: "v" + i, topic: "alerts", time: 50 - i }))
+  const merged = Model.mergeMessage(list, msg({ id: "new", topic: "alerts", time: 60 }), list.length + 1)
+  const kept = Model.capMessages(merged, ["alerts"], 20)
+  assert.equal(kept.filter(m => m.topic === "alerts").length, 6)
+  assert.equal(kept.filter(m => m.topic === "removed").length, 15)
+  const tight = Model.capMessages(merged, ["alerts"], 4)
+  assert.deepEqual(tight.filter(m => m.topic === "alerts").map(m => m.id), ["new", "v0", "v1", "v2"])
+  assert.deepEqual(tight.filter(m => m.topic === "removed").map(m => m.id), ["h0", "h1", "h2", "h3"])
+  assert.equal(Model.capMessages([null, msg()], [], 1).length, 1)
+  assert.equal(Model.capMessages(merged, [], 5).length, 10)
+})

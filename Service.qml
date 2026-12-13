@@ -93,6 +93,13 @@ Item {
     if (configuredTopics === null) return
     var current = configuredTopics.slice()
     if (current.join(",") === subscribedTopics.join(",")) return
+    var removed = subscribedTopics.filter(function(t) { return current.indexOf(t) === -1 })
+    if (removed.length) {
+      dismissAllToasts()
+      var next = {}
+      for (var k in cursors) if (removed.indexOf(k) === -1) next[k] = cursors[k]
+      cursors = next
+    }
     subscribedTopics = current
     scheduleSave()
   }
@@ -122,7 +129,7 @@ Item {
   readonly property bool legacyPending: legacyInbox !== null && Model.isAccountKey(accountKey)
 
   function currentSnapshot() {
-    return Model.inboxSnapshot({ savedAt: Date.now(), cursorTime: cursorTime, cursors: cursors, tombstones: tombstones, messages: messages }, maxMessages)
+    return Model.inboxSnapshot({ savedAt: Date.now(), cursorTime: cursorTime, cursors: cursors, tombstones: tombstones, messages: messages }, Model.LIMITS.storedMessages)
   }
 
   function reconcileAccount() {
@@ -149,8 +156,8 @@ Item {
   }
 
   function applySnapshot(snapshot) {
-    var restored = Model.restoreSnapshot({ messages: messages, tombstones: tombstones, cursors: cursors, cursorTime: cursorTime }, snapshot, maxMessages)
-    messages = restored.messages
+    var restored = Model.restoreSnapshot({ messages: messages, tombstones: tombstones, cursors: cursors, cursorTime: cursorTime }, snapshot, Model.LIMITS.storedMessages)
+    messages = Model.capMessages(restored.messages, topics, maxMessages)
     tombstones = restored.tombstones
     cursors = restored.cursors
     cursorTime = restored.cursorTime
@@ -172,7 +179,14 @@ Item {
     scheduleSave()
   }
 
+  property bool forgetPending: false
+
   function forgetHidden() {
+    if (!stateLoaded) {
+      forgetPending = true
+      return
+    }
+    forgetPending = false
     stash = ({})
     legacyInbox = null
     if (configuredTopics !== null) messages = visibleMessages
@@ -290,16 +304,16 @@ Item {
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       subscribedTopics = Model.parseTopics(Array.isArray(parsed.subscribedTopics) ? parsed.subscribedTopics : [])
       var owned = typeof parsed.account === "string" && parsed.account !== ""
-      stash = Model.cleanStash(parsed.stash, maxMessages, stashLimit)
-      legacyInbox = Model.inboxSnapshot(parsed.legacy, maxMessages)
+      stash = Model.cleanStash(parsed.stash, Model.LIMITS.storedMessages, stashLimit)
+      legacyInbox = Model.inboxSnapshot(parsed.legacy, Model.LIMITS.storedMessages)
       if (owned) {
-        var own = Model.inboxSnapshot(parsed, maxMessages)
+        var own = Model.inboxSnapshot(parsed, Model.LIMITS.storedMessages)
         messages = own ? own.messages : []
         cursorTime = own ? own.cursorTime : 0
         cursors = Model.validCursors(parsed.cursors)
         tombstones = own ? own.tombstones : ({})
       } else {
-        if (!legacyInbox) legacyInbox = Model.inboxSnapshot(parsed, maxMessages)
+        if (!legacyInbox) legacyInbox = Model.inboxSnapshot(parsed, Model.LIMITS.storedMessages)
         messages = []
         cursorTime = 0
         cursors = ({})
@@ -314,6 +328,7 @@ Item {
       stateLoaded = true
       reconcileAccount()
       reconcileTopics()
+      if (forgetPending) forgetHidden()
       reconnectSoon.restart()
     }
   }
@@ -340,7 +355,7 @@ Item {
       subscribedTopics: subscribedTopics,
       tombstones: tombstones,
       muteUntil: muteUntil,
-      messages: messages.slice(0, maxMessages),
+      messages: messages.slice(0, Model.LIMITS.storedMessages),
       stash: stash,
       legacy: legacyInbox
     }
@@ -537,7 +552,7 @@ Item {
       cursors = next
     }
     if (Model.hasMessage(messages, msg.id)) return
-    messages = Model.mergeMessage(messages, msg, maxMessages)
+    messages = Model.capMessages(Model.mergeMessage(messages, msg, messages.length + 1), topics, maxMessages)
     if (msg.time > cursorTime) cursorTime = msg.time
     recount()
     scheduleSave()
@@ -817,7 +832,7 @@ Item {
     var changed = false
     var ids = []
     var next = messages.map(function(m) {
-      if (!m || !m.unread || m.topic !== topic || Model.sequenceOf(m) !== sequenceId) return m
+      if (!m || !m.unread || m.topic !== topic || topics.indexOf(topic) === -1 || Model.sequenceOf(m) !== sequenceId) return m
       changed = true
       ids.push(m.id)
       var copy = Util.cloneJson(m)
@@ -835,7 +850,7 @@ Item {
     var changed = false
     var cleared = []
     var next = messages.map(function(m) {
-      if (!m || m.id !== id) return m
+      if (!m || m.id !== id || topics.indexOf(m.topic) === -1) return m
       var want = read !== false
       if (m.unread === !want) return m
       changed = true
@@ -886,7 +901,7 @@ Item {
   }
 
   function remove(id) {
-    var next = messages.filter(function(m) { return m && m.id !== id })
+    var next = messages.filter(function(m) { return m && (m.id !== id || topics.indexOf(m.topic) === -1) })
     if (next.length === messages.length) return
     bury([id])
     messages = next

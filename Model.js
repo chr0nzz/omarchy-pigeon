@@ -23,6 +23,7 @@ var LIMITS = {
   tombstones: 1000,
   toasts: 50,
   ownIds: 200,
+  storedMessages: 4000,
   actionStates: 50,
   clearQueue: 200
 }
@@ -201,6 +202,29 @@ function isAccountKey(value) {
 function validCursors(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {}
   return pickCursors(raw, Object.keys(raw))
+}
+
+function capMessages(list, topics, cap) {
+  var limit = Math.max(1, parseInt(cap, 10) || 200)
+  var allowed = toList(topics)
+  var rows = toList(list)
+  if (!allowed.length) return rows.filter(function(m) { return !!m }).slice(0, limit * 2)
+  var out = []
+  var shown = 0
+  var hidden = 0
+  for (var i = 0; i < rows.length; i++) {
+    var m = rows[i]
+    if (!m) continue
+    if (allowed.indexOf(m.topic) !== -1) {
+      if (shown >= limit) continue
+      shown++
+    } else {
+      if (hidden >= limit) continue
+      hidden++
+    }
+    out.push(m)
+  }
+  return out
 }
 
 function visibleMessages(list, topics) {
