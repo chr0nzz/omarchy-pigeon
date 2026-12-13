@@ -12,7 +12,7 @@ and an entry in a themed popup inbox.
 - Anonymous, access token, or username and password auth
 - Bar pill with unread count that follows the theme, works in any section and on vertical bars
 - Native Omarchy toasts with the message's emoji tag, ntfy priority mapped to urgency, and a click that opens the link or the panel
-- Messages that arrive together become one toast. Opening the panel, marking read, deleting, or clearing dismisses the matching toasts
+- Messages that arrive together become one toast. Opening the panel, marking read, deleting, or clearing dismisses the matching toasts, and a grouped toast closes once all of its messages are read or deleted
 - Inbox panel with topic tabs, search, unread dots, expand in place, image preview, `view` and `http` actions, open link, copy, delete, mark read or unread, mark all read, clear, mute, reconnect, and full keyboard navigation
 - Compose box with a topic picker, title, and priority
 - Optional chime with each toast
@@ -175,7 +175,7 @@ Anything past a limit is cut, an oversized stream line is dropped.
 | --- | --- |
 | `~/.config/omarchy/shell.json` | Settings, including credentials |
 | `~/.local/state/omarchy/pigeon/state.json` | Inbox, read state, per-topic cursors, deleted ids. Readable only by you |
-| `~/.cache/omarchy/pigeon/previews/` | Downloaded image previews, emptied when Pigeon starts or stops and when the server or login changes. Readable only by you |
+| `~/.cache/omarchy/pigeon/previews/` | Downloaded image previews, emptied when Pigeon starts and when the server or login changes. Readable only by you |
 
 ## Contributing
 

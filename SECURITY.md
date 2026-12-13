@@ -19,7 +19,7 @@ Only the latest release on `main` receives fixes.
 | Server URL, topics, auth mode | `~/.config/omarchy/shell.json` | Written by the settings editor and `omarchy bar set` |
 | Access token, username, password | `~/.config/omarchy/shell.json` | Stored in plain text, same as every other widget setting. Protect the file with your user permissions |
 | Inbox, read state, cursors | `~/.local/state/omarchy/pigeon/state.json` | Full message bodies, plain text. Also holds up to 3 hidden inboxes of other servers or logins, an inbox saved by an older version until you restore or discard it, and messages of removed topics. `omarchy-shell pigeon forgetHidden` deletes them. Directory `0700`, file `0600`, also applied to an existing install at startup |
-| Image previews | `~/.cache/omarchy/pigeon/previews/` | Up to 16 downloaded attachments, emptied when Pigeon starts or stops and when the server or login changes. Directories `0700`, files `0600` |
+| Image previews | `~/.cache/omarchy/pigeon/previews/` | Up to 16 downloaded attachments, emptied when Pigeon starts and when the server or login changes. Directories `0700`, files `0600` |
 | Clipboard | `wl-copy` | Only when you press `y` or click Copy |
 | Audio | `pw-play` or `aplay` | Only when `sound` is on, plays the bundled chime |
 

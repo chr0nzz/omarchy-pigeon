@@ -575,7 +575,9 @@ Item {
   property int summaryCount: 0
   property int summaryPriority: 0
   property var summaryTitles: []
-  property var summaryIds: []
+  property var summaryUnread: ({})
+  property int summaryUnreadCount: 0
+  property bool summaryUntracked: false
   property string summaryTag: ""
   property bool summarySending: false
   property bool summaryDirty: false
@@ -613,7 +615,18 @@ Item {
       if (batch[i].priority > summaryPriority) summaryPriority = batch[i].priority
     }
     summaryTitles = titles.slice(-3)
-    summaryIds = summaryIds.concat(batch.map(function(m) { return m.id })).slice(-Model.LIMITS.tombstones)
+    var unread = {}
+    for (var u in summaryUnread) unread[u] = true
+    for (var b = 0; b < batch.length; b++) {
+      if (unread[batch[b].id] === true) continue
+      if (summaryUnreadCount >= Model.LIMITS.tombstones) {
+        summaryUntracked = true
+        continue
+      }
+      unread[batch[b].id] = true
+      summaryUnreadCount++
+    }
+    summaryUnread = unread
     summaryCount += batch.length
     sendSummaryToast()
   }
@@ -714,10 +727,40 @@ Item {
 
   onWidgetEntryChanged: if (!widgetEntry) dismissAllToasts()
 
+  function dismissSummary() {
+    var tag = summaryTag
+    summaryDirty = false
+    summaryTag = ""
+    summaryToastId = 0
+    summaryCount = 0
+    summaryPriority = 0
+    summaryTitles = []
+    summaryUnread = ({})
+    summaryUnreadCount = 0
+    summaryUntracked = false
+    if (!tag) return
+    var keep = []
+    var dropped = []
+    for (var q = 0; q < toastQueue.length; q++) {
+      if (toastQueue[q].tag === tag) dropped.push(toastQueue[q])
+      else keep.push(toastQueue[q])
+    }
+    toastQueue = keep
+    for (var d = 0; d < dropped.length; d++) if (dropped[d].done) dropped[d].done(0)
+    if (toastProc.running && toastProc.tag === tag) {
+      toastProc.epoch = -1
+      toastProc.running = false
+    }
+    dismissToast(tag)
+  }
+
   function dismissToastFor(id) {
-    if (summaryIds.indexOf(id) !== -1) {
-      dismissAllToasts()
-      return
+    if (summaryUnread[id] === true) {
+      var left = {}
+      for (var k0 in summaryUnread) if (k0 !== id) left[k0] = true
+      summaryUnread = left
+      summaryUnreadCount--
+      if (summaryUnreadCount <= 0 && !summaryUntracked) dismissSummary()
     }
     if (toastBatch.length) toastBatch = toastBatch.filter(function(m) { return m.id !== id })
     var tag = toastByMessage[id]
@@ -742,7 +785,9 @@ Item {
     summaryCount = 0
     summaryPriority = 0
     summaryTitles = []
-    summaryIds = []
+    summaryUnread = ({})
+    summaryUnreadCount = 0
+    summaryUntracked = false
     summaryDirty = false
     var queued = toastQueue
     toastQueue = []
