@@ -106,8 +106,15 @@ Panel {
   property string dLoadedAuth: "none"
   property string dLoadedOrigin: ""
   property string dBoundOrigin: ""
-  property bool dTokenFresh: false
-  property bool dPassFresh: false
+  property string dLoadedToken: ""
+  property string dLoadedPass: ""
+  property string dTokenFor: ""
+  property string dPassFor: ""
+  readonly property string draftScope: Model.serverOrigin(dServer) + "\n" + dAuth
+  onDraftScopeChanged: {
+    if (dTokenFor !== draftScope) dTokenFor = ""
+    if (dPassFor !== draftScope) dPassFor = ""
+  }
   property bool dToasts: true
   property bool dSound: false
   property int dMinPriority: 2
@@ -344,8 +351,10 @@ Panel {
     dLoadedAuth = dAuth
     dLoadedOrigin = Model.serverOrigin(dServer)
     dBoundOrigin = Model.serverOrigin(currentSetting("authServer", ""))
-    dTokenFresh = false
-    dPassFresh = false
+    dLoadedToken = dToken
+    dLoadedPass = dPass
+    dTokenFor = ""
+    dPassFor = ""
     dToasts = asBool(currentSetting("toasts", true), true)
     dSound = asBool(currentSetting("sound", false), false)
     dMinPriority = Model.clampPriority(currentSetting("toastMinPriority", 2))
@@ -413,9 +422,8 @@ Panel {
     if (dAuth === "token" && dToken.trim() === "") return failSettings("Token auth needs an access token")
     if (dAuth === "basic" && dUser.trim() === "") return failSettings("Basic auth needs a username")
     var origin = Model.serverOrigin(server)
-    var fresh = dAuth === "token" ? dTokenFresh : dPassFresh
-    if (dAuth !== "none" && !fresh && (dAuth !== dLoadedAuth || origin !== (dBoundOrigin || dLoadedOrigin)))
-      return askSecret(origin)
+    if (dAuth !== "none" && !origin) return failSettings("Server URL is not valid")
+    if (dAuth !== "none" && !secretConfirmed(origin)) return askSecret(origin)
     var max = parseInt(dMaxMessages, 10)
     if (!isFinite(max) || max < 20) return failSettings("Keep at least 20 messages")
     if (!root.bar || !root.bar.shell || typeof root.bar.shell.updateEntryInline !== "function")
@@ -448,11 +456,18 @@ Panel {
     return true
   }
 
+  function secretConfirmed(origin) {
+    var scope = origin + "\n" + dAuth
+    if ((dAuth === "token" ? dTokenFor : dPassFor) === scope) return true
+    var unchanged = dAuth === "token" ? dToken.trim() === dLoadedToken.trim() : dPass === dLoadedPass
+    return unchanged && dAuth === dLoadedAuth && origin === (dBoundOrigin || dLoadedOrigin)
+  }
+
   function askSecret(origin) {
     var field = dAuth === "token" ? sToken : sPass
     field.text = ""
-    if (dAuth === "token") dTokenFresh = true
-    else dPassFresh = true
+    if (dAuth === "token") dTokenFor = origin + "\n" + dAuth
+    else dPassFor = origin + "\n" + dAuth
     field.forceActiveFocus()
     return failSettings((dAuth === "token" ? "Enter the access token for " : "Enter the password for ") + origin)
   }
@@ -818,7 +833,7 @@ Panel {
                 foreground: root.fg
                 font.family: root.fontFamily
                 onTextChanged: root.dToken = text
-                onTextEdited: root.dTokenFresh = true
+                onTextEdited: root.dTokenFor = root.draftScope
                 Keys.onPressed: function(event) { root.handleSettingsKey(event) }
               }
 
@@ -850,7 +865,7 @@ Panel {
                     foreground: root.fg
                     font.family: root.fontFamily
                     onTextChanged: root.dPass = text
-                    onTextEdited: root.dPassFresh = true
+                    onTextEdited: root.dPassFor = root.draftScope
                     Keys.onPressed: function(event) { root.handleSettingsKey(event) }
                   }
                 }
