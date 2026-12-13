@@ -81,7 +81,7 @@ Item {
   readonly property string soundPath: String(Qt.resolvedUrl("sounds/pigeon.wav")).replace(/^file:\/\//, "")
   readonly property int toastMinPriority: Model.clampPriority(setting("toastMinPriority", 2))
   readonly property string backfill: String(setting("backfill", "all"))
-  readonly property int maxMessages: Math.max(20, parseInt(setting("maxMessages", 200), 10) || 200)
+  readonly property int maxMessages: Math.min(2000, Math.max(20, parseInt(setting("maxMessages", 200), 10) || 200))
   readonly property bool allowHttpActions: boolSetting("allowHttpActions", false)
   readonly property bool syncRead: boolSetting("syncRead", false)
   readonly property bool configured: server !== "" && topics.length > 0
@@ -99,6 +99,10 @@ Item {
       var next = {}
       for (var k in cursors) if (removed.indexOf(k) === -1) next[k] = cursors[k]
       cursors = next
+      var hidden = {}
+      for (var h in stash) hidden[h] = Model.filterCursors(stash[h], removed, false)
+      stash = hidden
+      if (legacyInbox) legacyInbox = Model.filterCursors(legacyInbox, removed, false)
     }
     subscribedTopics = current
     scheduleSave()
@@ -125,7 +129,7 @@ Item {
   readonly property int stashLimit: 3
   property var stash: ({})
   property var legacyInbox: null
-  readonly property int legacyCount: legacyInbox ? legacyInbox.messages.length : 0
+  readonly property int legacyCount: legacyInbox ? Model.capMessages(legacyInbox.messages, topics, maxMessages).length : 0
   readonly property bool legacyPending: legacyInbox !== null && Model.isAccountKey(accountKey)
 
   function currentSnapshot() {
@@ -157,7 +161,7 @@ Item {
 
   function applySnapshot(snapshot) {
     var restored = Model.restoreSnapshot({ messages: messages, tombstones: tombstones, cursors: cursors, cursorTime: cursorTime }, snapshot, Model.LIMITS.storedMessages)
-    messages = Model.capMessages(restored.messages, topics, maxMessages)
+    messages = restored.messages
     tombstones = restored.tombstones
     cursors = restored.cursors
     cursorTime = restored.cursorTime
@@ -165,7 +169,7 @@ Item {
 
   function restoreLegacy() {
     if (!legacyPending) return false
-    var snapshot = legacyInbox
+    var snapshot = Model.filterCursors(legacyInbox, topics, true)
     legacyInbox = null
     applySnapshot(snapshot)
     recount()

@@ -227,6 +227,18 @@ function capMessages(list, topics, cap) {
   return out
 }
 
+function filterCursors(snapshot, topics, keep) {
+  if (!snapshot || typeof snapshot !== "object") return snapshot
+  var listed = toList(topics)
+  var src = snapshot.cursors && typeof snapshot.cursors === "object" ? snapshot.cursors : {}
+  var cursors = {}
+  for (var k in src) if ((listed.indexOf(k) !== -1) === (keep === true)) cursors[k] = src[k]
+  var out = {}
+  for (var f in snapshot) out[f] = snapshot[f]
+  out.cursors = cursors
+  return out
+}
+
 function visibleMessages(list, topics) {
   var allowed = toList(topics)
   var rows = toList(list)

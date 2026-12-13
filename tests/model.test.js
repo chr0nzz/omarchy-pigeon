@@ -738,3 +738,13 @@ test("capMessages caps shown and hidden topics separately", () => {
   assert.equal(Model.capMessages([null, msg()], [], 1).length, 1)
   assert.equal(Model.capMessages(merged, [], 5).length, 10)
 })
+
+test("filterCursors keeps or drops listed topics without touching the snapshot", () => {
+  const snap = { savedAt: 1, messages: [msg()], tombstones: {}, cursors: { alerts: 5, home: 6, old: 7 }, cursorTime: 7 }
+  assert.deepEqual(Model.filterCursors(snap, ["home"], false).cursors, { alerts: 5, old: 7 })
+  assert.deepEqual(Model.filterCursors(snap, ["alerts", "home"], true).cursors, { alerts: 5, home: 6 })
+  assert.equal(Model.filterCursors(snap, ["home"], false).messages, snap.messages)
+  assert.deepEqual(snap.cursors, { alerts: 5, home: 6, old: 7 })
+  assert.equal(Model.filterCursors(null, ["home"], false), null)
+  assert.deepEqual(Model.filterCursors({ messages: [] }, ["home"], true).cursors, {})
+})
