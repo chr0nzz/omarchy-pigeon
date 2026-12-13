@@ -17,7 +17,7 @@ and an entry in a themed popup inbox.
 - Compose box with a topic picker, title, and priority
 - Optional chime with each toast
 - IPC for scripts through `omarchy-shell`
-- Inbox and read state survive shell restarts
+- Inbox and read state survive shell restarts, and each server and login keeps its own inbox
 - Optional read sync: marking messages read clears them on the ntfy server, so other ntfy clients show them read. Clears from other clients are always applied here
 
 ## Requirements
@@ -89,7 +89,9 @@ Auth and topic errors (401, 403, 404) show in the panel header and retry once a 
 
 Changing the server in settings asks for the token or password again. When `authServer` is empty or points at another server, Pigeon sends no credentials and the panel says why. Credentials saved by older versions have no `authServer`: open settings and save once to confirm them.
 
-Changing the server, the token, or the basic auth username starts a fresh inbox and loads history for the new login. Clearing the credentials or the server empties the inbox and dismisses its toasts. Changing the server or any credential, or removing the widget, drops read sync clears that have not been sent yet.
+Each server and login has its own inbox. Changing the server, the token, or the basic auth username hides the current inbox and shows the one for the new login, or loads its history from the server. Switching back brings the hidden inbox back. Pigeon keeps the last 3 hidden inboxes. Clearing the credentials or the server hides the inbox and dismisses its toasts until they are set again. Changing the server or any credential, or removing the widget, drops read sync clears that have not been sent yet.
+
+An inbox saved by Pigeon 0.1.9 or older has no record of its server and login. It stays hidden, and the panel offers Restore or Discard. Restore it only if it came from the server and login now in settings: it brings back read state, deleted messages and messages the server no longer holds.
 
 Read sync errors show in the panel header too. A 403 stops read sync for that topic, a 401 or 404 stops it for the server, until settings change. Each clear counts as a published message against the server's rate limit and daily quota, so marking a large inbox read can hit a 429 on ntfy.sh.
 

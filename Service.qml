@@ -123,10 +123,25 @@ Item {
   property string stateAccount: ""
   onAccountKeyChanged: if (stateLoaded) reconcileAccount()
 
+  readonly property int stashLimit: 3
+  property var stash: ({})
+  property var legacyInbox: null
+  readonly property int legacyCount: legacyInbox ? legacyInbox.messages.length : 0
+  readonly property bool legacyPending: legacyInbox !== null && Model.isAccountKey(accountKey)
+
+  function currentSnapshot() {
+    return Model.inboxSnapshot({ savedAt: Date.now(), cursorTime: cursorTime, cursors: cursors, tombstones: tombstones, messages: messages }, maxMessages)
+  }
+
   function reconcileAccount() {
     if (!accountKey || accountKey === stateAccount) return
+    var kept = Model.isAccountKey(stateAccount) ? Model.stashPut(stash, stateAccount, currentSnapshot(), stashLimit) : stash
+    var taken = Model.stashTake(kept, accountKey)
+    stash = taken.stash
     stateAccount = accountKey
     resetInbox()
+    if (taken.snapshot && Model.isAccountKey(accountKey)) applySnapshot(taken.snapshot)
+    recount()
     scheduleSave()
   }
 
@@ -140,6 +155,30 @@ Item {
     ownIds = ({})
     ownPending = []
     recount()
+  }
+
+  function applySnapshot(snapshot) {
+    var restored = Model.restoreSnapshot({ messages: messages, tombstones: tombstones, cursors: cursors, cursorTime: cursorTime }, snapshot, subscribedTopics, maxMessages)
+    messages = restored.messages
+    tombstones = restored.tombstones
+    cursors = restored.cursors
+    cursorTime = restored.cursorTime
+  }
+
+  function restoreLegacy() {
+    if (!legacyPending) return false
+    var snapshot = legacyInbox
+    legacyInbox = null
+    applySnapshot(snapshot)
+    recount()
+    scheduleSave()
+    return true
+  }
+
+  function discardLegacy() {
+    if (legacyInbox === null) return
+    legacyInbox = null
+    scheduleSave()
   }
 
   readonly property string connectionKey: server + "\n" + topics.join(",") + "\n" + authHeader + "\n" + backfill
@@ -247,21 +286,32 @@ Item {
   function applyState(raw) {
     var parsed = null
     try { parsed = JSON.parse(String(raw || "")) } catch (e) { parsed = null }
-    if (parsed && typeof parsed === "object") {
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       subscribedTopics = Model.parseTopics(Array.isArray(parsed.subscribedTopics) ? parsed.subscribedTopics : [])
-      var list = Array.isArray(parsed.messages) ? parsed.messages : []
-      var cleaned = []
-      for (var i = 0; i < list.length; i++) {
-        var m = list[i]
-        if (m && m.id && (!subscribedTopics.length || subscribedTopics.indexOf(m.topic) !== -1)) cleaned.push(m)
+      var owned = typeof parsed.account === "string" && parsed.account !== ""
+      stash = Model.cleanStash(parsed.stash, maxMessages, stashLimit)
+      legacyInbox = Model.inboxSnapshot(parsed.legacy, maxMessages)
+      if (owned) {
+        var list = Array.isArray(parsed.messages) ? parsed.messages : []
+        var cleaned = []
+        for (var i = 0; i < list.length; i++) {
+          var m = list[i]
+          if (m && m.id && (!subscribedTopics.length || subscribedTopics.indexOf(m.topic) !== -1)) cleaned.push(m)
+        }
+        messages = cleaned.slice(0, maxMessages)
+        cursorTime = Number(parsed.cursorTime || 0)
+        cursors = Model.pickCursors(parsed.cursors, subscribedTopics.length ? subscribedTopics : topics)
+        tombstones = Model.lastKeys(parsed.tombstones, Model.LIMITS.tombstones)
+      } else {
+        if (!legacyInbox) legacyInbox = Model.inboxSnapshot(parsed, maxMessages)
+        messages = []
+        cursorTime = 0
+        cursors = ({})
+        tombstones = ({})
       }
-      messages = cleaned.slice(0, maxMessages)
-      cursorTime = Number(parsed.cursorTime || 0)
-      cursors = Model.pickCursors(parsed.cursors, subscribedTopics.length ? subscribedTopics : topics)
-      tombstones = Model.lastKeys(parsed.tombstones, Model.LIMITS.tombstones)
       muteUntil = Number(parsed.muteUntil || 0)
       if (muteUntil > 0 && muteUntil < Date.now()) muteUntil = 0
-      stateAccount = typeof parsed.account === "string" ? parsed.account : ""
+      stateAccount = owned ? parsed.account : ""
     }
     recount()
     if (!stateLoaded) {
@@ -288,7 +338,7 @@ Item {
   function saveNow() {
     if (!dirReady) { saveTimer.restart(); return }
     var payload = {
-      version: 1,
+      version: 2,
       savedAt: Date.now(),
       account: stateAccount,
       cursorTime: cursorTime,
@@ -296,7 +346,9 @@ Item {
       subscribedTopics: subscribedTopics,
       tombstones: tombstones,
       muteUntil: muteUntil,
-      messages: messages.slice(0, maxMessages)
+      messages: messages.slice(0, maxMessages),
+      stash: stash,
+      legacy: legacyInbox
     }
     stateFile.setText(JSON.stringify(payload))
   }

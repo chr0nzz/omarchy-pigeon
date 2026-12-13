@@ -87,6 +87,7 @@ Panel {
   property bool composeOpen: false
   property bool confirmOpen: false
   property int confirmIndex: 1
+  property string confirmKind: "clear"
   property bool cursorActive: false
   property int selectedIndex: 0
   property string expandedId: ""
@@ -300,13 +301,23 @@ Panel {
 
   function requestClear() {
     if (!rows.length) return
+    confirmKind = "clear"
     confirmIndex = 1
     confirmOpen = true
   }
 
-  function confirmClear() {
+  function requestDiscardLegacy() {
+    if (!service || !service.legacyPending) return
+    confirmKind = "legacy"
+    confirmIndex = 0
+    confirmOpen = true
+  }
+
+  function confirmAccepted() {
     confirmOpen = false
-    if (service) service.clear(topicFilter)
+    if (!service) return
+    if (confirmKind === "legacy") service.discardLegacy()
+    else service.clear(topicFilter)
   }
 
   function sendCompose() {
@@ -545,7 +556,7 @@ Panel {
       }
       onActivateRequested: {
         if (root.confirmOpen) {
-          if (root.confirmIndex === 1) root.confirmClear()
+          if (root.confirmIndex === 1) root.confirmAccepted()
           else root.confirmOpen = false
           return
         }
@@ -746,6 +757,47 @@ Panel {
                 fontFamily: root.fontFamily
                 hasCursor: root.settingsOpen
                 onClicked: root.toggleSettings()
+              }
+            }
+          }
+
+          Column {
+            id: legacyBanner
+            visible: !!root.service && root.service.legacyPending && !root.settingsOpen
+            width: parent.width
+            spacing: Style.space(6)
+
+            PanelSeparator { foreground: root.fg }
+
+            Text {
+              textFormat: Text.PlainText
+              width: parent.width
+              wrapMode: Text.Wrap
+              text: root.service ? "An inbox saved by an older version of Pigeon is hidden (" + root.service.legacyCount + (root.service.legacyCount === 1 ? " message" : " messages") + "). Restore it only if it came from " + root.service.origin + " with the current login." : ""
+              color: root.fg
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.bodySmall
+            }
+
+            Row {
+              spacing: Style.space(4)
+              Button {
+                text: "Restore"
+                bordered: true
+                focusable: true
+                foreground: root.fg
+                fontFamily: root.fontFamily
+                fontSize: Style.font.caption
+                onClicked: if (root.service) root.service.restoreLegacy()
+              }
+              Button {
+                text: "Discard"
+                bordered: true
+                focusable: true
+                foreground: root.fg
+                fontFamily: root.fontFamily
+                fontSize: Style.font.caption
+                onClicked: root.requestDiscardLegacy()
               }
             }
           }
@@ -1287,7 +1339,8 @@ Panel {
         z: 10
         opened: root.confirmOpen
         selectedIndex: root.confirmIndex
-        message: root.topicFilter ? "Delete every message in #" + root.topicFilter + "?" : "Delete every message in the inbox?"
+        message: root.confirmKind === "legacy" ? "Delete the inbox saved by the older version for good?"
+          : root.topicFilter ? "Delete every message in #" + root.topicFilter + "?" : "Delete every message in the inbox?"
         confirmText: "Delete"
         background: Commons.Color.popups.background
         foreground: root.fg
@@ -1297,7 +1350,7 @@ Panel {
         fontFamily: root.fontFamily
         onSelectedIndexChanged: root.confirmIndex = selectedIndex
         onCanceled: root.confirmOpen = false
-        onConfirmed: root.confirmClear()
+        onConfirmed: root.confirmAccepted()
       }
     }
   }

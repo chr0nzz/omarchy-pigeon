@@ -194,6 +194,122 @@ function credentialsBound(server, authServer) {
   return origin !== "" && serverOrigin(authServer) === origin
 }
 
+function isAccountKey(value) {
+  return typeof value === "string" && /^[0-9a-f]{32}$/.test(value)
+}
+
+function inboxSnapshot(raw, cap) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
+  var limit = Math.max(1, parseInt(cap, 10) || 200)
+  var list = Array.isArray(raw.messages) ? raw.messages : []
+  var messages = []
+  for (var i = 0; i < list.length && messages.length < limit; i++) {
+    var m = list[i]
+    if (m && typeof m === "object" && !Array.isArray(m) && m.id) messages.push(m)
+  }
+  var tombstones = lastKeys(raw.tombstones, LIMITS.tombstones)
+  if (!messages.length && !Object.keys(tombstones).length) return null
+  var cursors = raw.cursors && typeof raw.cursors === "object" && !Array.isArray(raw.cursors) ? pickCursors(raw.cursors, Object.keys(raw.cursors)) : {}
+  var cursorTime = Number(raw.cursorTime)
+  var savedAt = Number(raw.savedAt)
+  return {
+    savedAt: isFinite(savedAt) && savedAt > 0 ? savedAt : 0,
+    cursorTime: isFinite(cursorTime) && cursorTime > 0 ? cursorTime : 0,
+    cursors: cursors,
+    tombstones: tombstones,
+    messages: messages
+  }
+}
+
+function stashPut(stash, key, snapshot, max) {
+  var all = {}
+  if (stash && typeof stash === "object" && !Array.isArray(stash)) {
+    for (var k in stash) if (k !== key && isAccountKey(k) && stash[k]) all[k] = stash[k]
+  }
+  if (isAccountKey(key) && snapshot) all[key] = snapshot
+  var keys = Object.keys(all).sort(function(a, b) { return (all[b].savedAt || 0) - (all[a].savedAt || 0) || (a < b ? -1 : 1) })
+  var limit = Math.max(0, parseInt(max, 10) || 0)
+  var out = {}
+  for (var i = 0; i < keys.length && i < limit; i++) out[keys[i]] = all[keys[i]]
+  return out
+}
+
+function cleanStash(raw, cap, max) {
+  var out = {}
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out
+  for (var k in raw) {
+    if (!isAccountKey(k)) continue
+    var snapshot = inboxSnapshot(raw[k], cap)
+    if (snapshot) out[k] = snapshot
+  }
+  return stashPut(out, "", null, max)
+}
+
+function stashTake(stash, key) {
+  var rest = {}
+  var found = null
+  if (stash && typeof stash === "object" && !Array.isArray(stash)) {
+    for (var k in stash) {
+      if (k === key) found = stash[k]
+      else rest[k] = stash[k]
+    }
+  }
+  return { snapshot: found, stash: rest }
+}
+
+function restoreSnapshot(current, snapshot, topics, cap) {
+  var cur = current || {}
+  var messages = Array.isArray(cur.messages) ? cur.messages : []
+  var tombstones = {}
+  var oldDead = snapshot && snapshot.tombstones ? snapshot.tombstones : {}
+  var curDead = cur.tombstones || {}
+  for (var a in oldDead) if (oldDead[a] === true) tombstones[a] = true
+  for (var b in curDead) if (curDead[b] === true) tombstones[b] = true
+  tombstones = lastKeys(tombstones, LIMITS.tombstones)
+  var allowed = toList(topics)
+  var older = snapshot && Array.isArray(snapshot.messages) ? snapshot.messages : []
+  var byId = {}
+  for (var i = 0; i < older.length; i++) if (older[i] && older[i].id) byId[older[i].id] = older[i]
+  var seen = {}
+  var merged = []
+  for (var j = 0; j < messages.length; j++) {
+    var m = messages[j]
+    if (!m || !m.id || tombstones[m.id] === true || seen[m.id]) continue
+    seen[m.id] = true
+    var old = byId[m.id]
+    if (old && (old.unread === true) !== (m.unread === true)) {
+      var copy = JSON.parse(JSON.stringify(m))
+      copy.unread = old.unread === true
+      m = copy
+    }
+    merged.push(m)
+  }
+  for (var n = 0; n < older.length; n++) {
+    var o = older[n]
+    if (!o || !o.id || seen[o.id] || tombstones[o.id] === true) continue
+    if (allowed.length && allowed.indexOf(o.topic) === -1) continue
+    seen[o.id] = true
+    merged.push(o)
+  }
+  var order = merged.map(function(msg, index) { return { msg: msg, index: index } })
+  order.sort(function(x, y) { return (Number(y.msg.time) || 0) - (Number(x.msg.time) || 0) || x.index - y.index })
+  var limit = Math.max(1, parseInt(cap, 10) || 200)
+  var cursors = {}
+  var curCursors = cur.cursors || {}
+  var oldCursors = snapshot && snapshot.cursors ? snapshot.cursors : {}
+  for (var c in curCursors) cursors[c] = curCursors[c]
+  for (var d in oldCursors) {
+    if (allowed.length && allowed.indexOf(d) === -1) continue
+    if (!(Number(cursors[d]) >= Number(oldCursors[d]))) cursors[d] = oldCursors[d]
+  }
+  return {
+    messages: order.slice(0, limit).map(function(entry) { return entry.msg }),
+    tombstones: tombstones,
+    cursors: cursors,
+    cursorTime: Math.max(Number(cur.cursorTime) || 0, snapshot ? Number(snapshot.cursorTime) || 0 : 0)
+  }
+}
+
 function sinceParam(cursorTime, backfill) {
   var c = Number(cursorTime)
   if (isFinite(c) && c > 0) return String(Math.floor(c))
