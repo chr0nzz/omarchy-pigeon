@@ -575,6 +575,7 @@ Item {
   property int summaryCount: 0
   property int summaryPriority: 0
   property var summaryTitles: []
+  property var summaryIds: []
   property string summaryTag: ""
   property bool summarySending: false
   property bool summaryDirty: false
@@ -612,6 +613,7 @@ Item {
       if (batch[i].priority > summaryPriority) summaryPriority = batch[i].priority
     }
     summaryTitles = titles.slice(-3)
+    summaryIds = summaryIds.concat(batch.map(function(m) { return m.id })).slice(-Model.LIMITS.tombstones)
     summaryCount += batch.length
     sendSummaryToast()
   }
@@ -713,6 +715,10 @@ Item {
   onWidgetEntryChanged: if (!widgetEntry) dismissAllToasts()
 
   function dismissToastFor(id) {
+    if (summaryIds.indexOf(id) !== -1) {
+      dismissAllToasts()
+      return
+    }
     if (toastBatch.length) toastBatch = toastBatch.filter(function(m) { return m.id !== id })
     var tag = toastByMessage[id]
     if (!tag) return
@@ -736,6 +742,7 @@ Item {
     summaryCount = 0
     summaryPriority = 0
     summaryTitles = []
+    summaryIds = []
     summaryDirty = false
     var queued = toastQueue
     toastQueue = []
@@ -1284,6 +1291,7 @@ Item {
   }
 
   Component.onDestruction: {
+    dropPreviews()
     toastTimer.stop()
     watchdog.stop()
     backoffTimer.stop()
