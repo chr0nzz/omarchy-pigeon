@@ -105,6 +105,31 @@ test("accountId separates servers and logins but not passwords", () => {
   assert.equal(Model.accountId("", "none"), "")
 })
 
+test("serverOrigin keeps scheme, host and port only", () => {
+  assert.equal(Model.serverOrigin("ntfy.sh"), "https://ntfy.sh")
+  assert.equal(Model.serverOrigin("HTTPS://Ntfy.Example.com:443/prefix/"), "https://ntfy.example.com")
+  assert.equal(Model.serverOrigin("http://ntfy.example.com:80"), "http://ntfy.example.com")
+  assert.equal(Model.serverOrigin("https://ntfy.example.com:8443/x?y#z"), "https://ntfy.example.com:8443")
+  assert.equal(Model.serverOrigin("http://ntfy.example.com:443"), "http://ntfy.example.com:443")
+  assert.equal(Model.serverOrigin("https://user:pw@ntfy.example.com/"), "https://ntfy.example.com")
+  assert.equal(Model.serverOrigin("https://[::1]:443"), "https://[::1]")
+  assert.equal(Model.serverOrigin(""), "")
+  assert.equal(Model.serverOrigin(null), "")
+  assert.equal(Model.serverOrigin("https:///path"), "")
+})
+
+test("credentialsBound needs the same origin on both sides", () => {
+  assert.equal(Model.credentialsBound("https://ntfy.example.com/prefix", "https://NTFY.example.com"), true)
+  assert.equal(Model.credentialsBound("ntfy.example.com", "https://ntfy.example.com:443/"), true)
+  assert.equal(Model.credentialsBound("https://other.example.com", "https://ntfy.example.com"), false)
+  assert.equal(Model.credentialsBound("http://ntfy.example.com", "https://ntfy.example.com"), false)
+  assert.equal(Model.credentialsBound("https://ntfy.example.com:8443", "https://ntfy.example.com"), false)
+  assert.equal(Model.credentialsBound("https://ntfy.example.com.evil.test", "https://ntfy.example.com"), false)
+  assert.equal(Model.credentialsBound("https://ntfy.example.com", ""), false)
+  assert.equal(Model.credentialsBound("https://ntfy.example.com", undefined), false)
+  assert.equal(Model.credentialsBound("", ""), false)
+})
+
 test("pickCursors keeps only allowed topics with a positive time", () => {
   const raw = { alerts: 100, home: "200", evil: 1, "a/b": 5, zero: 0, junk: "x" }
   assert.deepEqual(Model.pickCursors(raw, ["alerts", "home", "zero", "junk", "a/b", "missing"]), { alerts: 100, home: 200 })

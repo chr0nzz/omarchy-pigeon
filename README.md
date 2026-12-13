@@ -63,6 +63,7 @@ between fields. It writes to the widget entry in `~/.config/omarchy/shell.json`,
 | `auth` | `none` | `none`, `token`, or `basic` |
 | `token` | `""` | Access token for `auth = token` |
 | `username` / `password` | `""` | Credentials for `auth = basic` |
+| `authServer` | `""` | Server the credentials belong to. They are only sent when its scheme, host and port match `server`. Saving in settings fills it in |
 | `toasts` | `true` | Show desktop toasts for new messages |
 | `sound` | `false` | Play a short chime with each toast |
 | `toastMinPriority` | `2` | Lowest ntfy priority (1 to 5) that produces a toast |
@@ -80,12 +81,15 @@ Token auth on a self-hosted server:
 omarchy bar set xyzlab.pigeon server https://ntfy.example.com
 omarchy bar set xyzlab.pigeon auth token
 omarchy bar set xyzlab.pigeon token tk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+omarchy bar set xyzlab.pigeon authServer https://ntfy.example.com
 omarchy bar set xyzlab.pigeon topics alerts,backups,home
 ```
 
 Auth and topic errors (401, 403, 404) show in the panel header and retry once a minute.
 
-Changing the server, the token, or the basic auth username starts a fresh inbox and loads history for the new login. Changing the server or any credential, or removing the widget, drops read sync clears that have not been sent yet.
+Changing the server in settings asks for the token or password again. When `authServer` is empty or points at another server, Pigeon sends no credentials and the panel says why. Credentials saved by older versions have no `authServer`: open settings and save once to confirm them.
+
+Changing the server, the token, or the basic auth username starts a fresh inbox and loads history for the new login. Clearing the credentials or the server empties the inbox and dismisses its toasts. Changing the server or any credential, or removing the widget, drops read sync clears that have not been sent yet.
 
 Read sync errors show in the panel header too. A 403 stops read sync for that topic, a 401 or 404 stops it for the server, until settings change. Each clear counts as a published message against the server's rate limit and daily quota, so marking a large inbox read can hit a 429 on ntfy.sh.
 

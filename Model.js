@@ -179,6 +179,21 @@ function accountId(server, mode, token, username) {
   return s + "\nnone"
 }
 
+function serverOrigin(value) {
+  var m = /^(https?):\/\/([^\/?#]*)/i.exec(normalizeServer(value))
+  if (!m) return ""
+  var scheme = m[1].toLowerCase()
+  var host = m[2].slice(m[2].lastIndexOf("@") + 1).toLowerCase().replace(/:$/, "")
+  if (!host || /[\s\\]/.test(host)) return ""
+  if ((scheme === "https" && /:443$/.test(host)) || (scheme === "http" && /:80$/.test(host))) host = host.replace(/:\d+$/, "")
+  return scheme + "://" + host
+}
+
+function credentialsBound(server, authServer) {
+  var origin = serverOrigin(server)
+  return origin !== "" && serverOrigin(authServer) === origin
+}
+
 function sinceParam(cursorTime, backfill) {
   var c = Number(cursorTime)
   if (isFinite(c) && c > 0) return String(Math.floor(c))

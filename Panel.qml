@@ -103,6 +103,11 @@ Panel {
   property string dToken: ""
   property string dUser: ""
   property string dPass: ""
+  property string dLoadedAuth: "none"
+  property string dLoadedOrigin: ""
+  property string dBoundOrigin: ""
+  property bool dTokenFresh: false
+  property bool dPassFresh: false
   property bool dToasts: true
   property bool dSound: false
   property int dMinPriority: 2
@@ -336,6 +341,11 @@ Panel {
     dToken = String(currentSetting("token", ""))
     dUser = String(currentSetting("username", ""))
     dPass = String(currentSetting("password", ""))
+    dLoadedAuth = dAuth
+    dLoadedOrigin = Model.serverOrigin(dServer)
+    dBoundOrigin = Model.serverOrigin(currentSetting("authServer", ""))
+    dTokenFresh = false
+    dPassFresh = false
     dToasts = asBool(currentSetting("toasts", true), true)
     dSound = asBool(currentSetting("sound", false), false)
     dMinPriority = Model.clampPriority(currentSetting("toastMinPriority", 2))
@@ -402,6 +412,10 @@ Panel {
     if (dTopics.trim() !== "" && topics.length === 0) return failSettings("Topic names may only use letters, digits, - and _")
     if (dAuth === "token" && dToken.trim() === "") return failSettings("Token auth needs an access token")
     if (dAuth === "basic" && dUser.trim() === "") return failSettings("Basic auth needs a username")
+    var origin = Model.serverOrigin(server)
+    var fresh = dAuth === "token" ? dTokenFresh : dPassFresh
+    if (dAuth !== "none" && !fresh && (dAuth !== dLoadedAuth || origin !== (dBoundOrigin || dLoadedOrigin)))
+      return askSecret(origin)
     var max = parseInt(dMaxMessages, 10)
     if (!isFinite(max) || max < 20) return failSettings("Keep at least 20 messages")
     if (!root.bar || !root.bar.shell || typeof root.bar.shell.updateEntryInline !== "function")
@@ -415,6 +429,7 @@ Panel {
     entry.token = dAuth === "token" ? dToken.trim() : ""
     entry.username = dAuth === "basic" ? dUser.trim() : ""
     entry.password = dAuth === "basic" ? dPass : ""
+    entry.authServer = dAuth === "none" ? "" : origin
     entry.toasts = dToasts
     entry.sound = dSound
     entry.toastMinPriority = dMinPriority
@@ -431,6 +446,15 @@ Panel {
     settingsOpen = false
     refocusPanel()
     return true
+  }
+
+  function askSecret(origin) {
+    var field = dAuth === "token" ? sToken : sPass
+    field.text = ""
+    if (dAuth === "token") dTokenFresh = true
+    else dPassFresh = true
+    field.forceActiveFocus()
+    return failSettings((dAuth === "token" ? "Enter the access token for " : "Enter the password for ") + origin)
   }
 
   function cycleMinPriority() {
@@ -794,6 +818,7 @@ Panel {
                 foreground: root.fg
                 font.family: root.fontFamily
                 onTextChanged: root.dToken = text
+                onTextEdited: root.dTokenFresh = true
                 Keys.onPressed: function(event) { root.handleSettingsKey(event) }
               }
 
@@ -825,6 +850,7 @@ Panel {
                     foreground: root.fg
                     font.family: root.fontFamily
                     onTextChanged: root.dPass = text
+                    onTextEdited: root.dPassFresh = true
                     Keys.onPressed: function(event) { root.handleSettingsKey(event) }
                   }
                 }
@@ -1010,7 +1036,7 @@ Panel {
               width: parent.width
               wrapMode: Text.Wrap
               text: root.service && root.service.authIncomplete
-                ? "Auth mode \"" + root.service.authMode + "\" is set but no credentials are configured."
+                ? root.service.authProblem + "."
                 : "Point Pigeon at a ntfy server and one or more topics to start receiving messages."
               color: root.fg
               font.family: root.fontFamily

@@ -72,7 +72,10 @@ Item {
     ? Model.parseTopics(widgetEntry.topics ?? defaults.topics) : null
   readonly property var topics: configuredTopics || []
   readonly property string authMode: String(setting("auth", "none")).toLowerCase()
-  readonly property string authHeader: Model.authHeader(authMode, setting("token", ""), setting("username", ""), setting("password", ""))
+  readonly property string origin: Model.serverOrigin(server)
+  readonly property string authServer: Model.serverOrigin(setting("authServer", ""))
+  readonly property string savedAuthHeader: Model.authHeader(authMode, setting("token", ""), setting("username", ""), setting("password", ""))
+  readonly property string authHeader: Model.credentialsBound(server, authServer) ? savedAuthHeader : ""
   readonly property bool toastsEnabled: boolSetting("toasts", true)
   readonly property bool soundEnabled: boolSetting("sound", false)
   readonly property string soundPath: String(Qt.resolvedUrl("sounds/pigeon.wav")).replace(/^file:\/\//, "")
@@ -105,10 +108,17 @@ Item {
     scheduleSave()
   }
   readonly property bool authIncomplete: authMode !== "none" && authHeader === ""
+  readonly property string authProblem: {
+    if (!authIncomplete) return ""
+    if (!savedAuthHeader) return "Auth mode " + authMode + " needs credentials"
+    if (authServer) return "Credentials belong to " + authServer + ", enter them again for " + origin
+    return "Confirm the credentials for " + origin + " in settings"
+  }
 
   readonly property string accountKey: {
-    var id = widgetEntry && !authIncomplete ? Model.accountId(server, authMode, setting("token", ""), setting("username", "")) : ""
-    return id ? Qt.md5(id) : ""
+    if (!widgetEntry) return ""
+    var id = authIncomplete ? "" : Model.accountId(server, authMode, setting("token", ""), setting("username", ""))
+    return id ? Qt.md5(id) : "incomplete"
   }
   property string stateAccount: ""
   onAccountKeyChanged: if (stateLoaded) reconcileAccount()
@@ -193,7 +203,7 @@ Item {
 
   readonly property string statusLine: {
     if (!configured) return topics.length === 0 ? "No topics configured" : "No server configured"
-    if (authIncomplete) return "Auth mode " + authMode + " needs credentials"
+    if (authIncomplete) return authProblem
     if (status === "connected") return "Connected"
     if (status === "connecting") return "Connecting"
     if (status === "reconnecting") return "Reconnecting" + (lastError ? " · " + lastError : "")
@@ -1063,7 +1073,7 @@ Item {
     var t = String(topic || "").trim()
     if (!Model.validTopic(t)) return failPublish("Invalid topic name")
     if (!server) return failPublish("No server configured")
-    if (authIncomplete) return failPublish("Credentials missing for auth mode " + authMode)
+    if (authIncomplete) return failPublish(authProblem)
     var body = String(message || "")
     var heading = String(title || "").trim()
     if (!body && !heading) return failPublish("Nothing to send")
