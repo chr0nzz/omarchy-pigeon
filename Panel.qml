@@ -528,6 +528,7 @@ Panel {
     function onPublishFinished(ok, text) {
       if (ok && root.composeOpen) Qt.callLater(function() { messageField.forceActiveFocus() })
     }
+    function onAccountKeyChanged() { root.confirmOpen = false }
   }
 
   KeyboardPanel {

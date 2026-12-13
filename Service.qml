@@ -198,7 +198,7 @@ Item {
     scheduleSave()
   }
 
-  readonly property string connectionKey: server + "\n" + topics.join(",") + "\n" + authHeader + "\n" + backfill
+  readonly property string connectionKey: accountKey + "\n" + server + "\n" + topics.join(",") + "\n" + authHeader + "\n" + backfill
   onConnectionKeyChanged: if (stateLoaded) reconnectSoon.restart()
 
   property var messages: []
@@ -710,7 +710,10 @@ Item {
     Quickshell.execDetached(["omarchy-shell", "-q", "notifications", "dismiss", tag])
   }
 
+  onWidgetEntryChanged: if (!widgetEntry) dismissAllToasts()
+
   function dismissToastFor(id) {
+    if (toastBatch.length) toastBatch = toastBatch.filter(function(m) { return m.id !== id })
     var tag = toastByMessage[id]
     if (!tag) return
     var next = {}
@@ -1016,7 +1019,7 @@ Item {
       previewPending = url
       return
     }
-    var path = previewDir + "/" + Qt.md5(url)
+    var path = previewDir + "/" + Qt.md5(previewEpoch + "\n" + url)
     setPreview(url, { state: "loading", path: path })
     previewProc.url = url
     previewProc.path = path
@@ -1026,7 +1029,7 @@ Item {
 
   function finishPreview(url, path, ok, epoch) {
     if (epoch !== previewEpoch) {
-      if (previewPending !== url) Quickshell.execDetached(["rm", "-f", "--", path])
+      Quickshell.execDetached(["rm", "-f", "--", path])
       fetchPendingPreview()
       return
     }
@@ -1112,7 +1115,7 @@ Item {
       var url = Model.safeHttpUrl(action.url)
       if (!Model.curlUrlConfig(url)) return
       if (httpActionProc.running) return
-      httpActionProc.account = accountKey
+      httpActionProc.account = stateAccount
       httpActionProc.stateKey = actionKey(msg, index)
       httpActionProc.clearAfter = action.clear === true ? msg.id : ""
       httpActionProc.method = action.method || "POST"
@@ -1151,7 +1154,7 @@ Item {
     onExited: function(exitCode) {
       var code = parseInt(String(actionOut.text || "").trim(), 10) || 0
       var ok = exitCode === 0 && code >= 200 && code < 300
-      if (!Model.isAccountKey(account) || account !== root.accountKey) return
+      if (!Model.isAccountKey(account) || account !== root.stateAccount) return
       root.setActionState(stateKey, ok ? "ok" : ("failed" + (code ? " (" + code + ")" : "")))
       if (ok && clearAfter) root.remove(clearAfter)
     }
@@ -1159,6 +1162,7 @@ Item {
 
   function publish(topic, title, message, priority, tags) {
     var t = String(topic || "").trim()
+    if (!widgetEntry) return failPublish("Pigeon is not on the bar")
     if (!Model.validTopic(t)) return failPublish("Invalid topic name")
     if (!server) return failPublish("No server configured")
     if (authIncomplete) return failPublish(authProblem)
@@ -1173,7 +1177,7 @@ Item {
     var tagList = Model.parseTopics(tags)
     if (tagList.length) payload.tags = tagList
     publishProc.payload = JSON.stringify(payload)
-    publishProc.account = accountKey
+    publishProc.account = stateAccount
     ownPending = ownPending.concat([{ topic: t, message: payload.message, title: payload.title || "", at: Date.now() }])
     publishing = true
     publishOk = false
@@ -1214,7 +1218,7 @@ Item {
       var code = parseInt(out.slice(nl + 1).trim(), 10) || 0
       var body = nl >= 0 ? out.slice(0, nl) : ""
       var ok = exitCode === 0 && code >= 200 && code < 300
-      if (ok && account === root.accountKey) {
+      if (ok && account === root.stateAccount) {
         try {
           var sent = JSON.parse(body)
           if (sent && sent.id) {
