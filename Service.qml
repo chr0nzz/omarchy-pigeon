@@ -149,6 +149,7 @@ Item {
 
   function resetInbox() {
     dismissAllToasts()
+    dropPreviews()
     messages = []
     cursors = ({})
     cursorTime = 0
@@ -976,6 +977,17 @@ Item {
   property var previews: ({})
   property var previewOrder: []
   property string previewPending: ""
+  property int previewEpoch: 0
+
+  function dropPreviews() {
+    previewEpoch++
+    var paths = []
+    for (var u in previews) if (previews[u] && previews[u].state === "ready") paths.push(previews[u].path)
+    previews = ({})
+    previewOrder = []
+    previewPending = ""
+    if (paths.length) Quickshell.execDetached(["rm", "-f", "--"].concat(paths))
+  }
 
   function previewState(url) {
     var p = url ? previews[url] : null
@@ -1008,10 +1020,16 @@ Item {
     setPreview(url, { state: "loading", path: path })
     previewProc.url = url
     previewProc.path = path
+    previewProc.epoch = previewEpoch
     previewProc.running = true
   }
 
-  function finishPreview(url, path, ok) {
+  function finishPreview(url, path, ok, epoch) {
+    if (epoch !== previewEpoch) {
+      if (previewPending !== url) Quickshell.execDetached(["rm", "-f", "--", path])
+      fetchPendingPreview()
+      return
+    }
     setPreview(url, { state: ok ? "ready" : "failed", path: path })
     var order = previewOrder.filter(function(u) { return u !== url }).concat([url])
     while (order.length > Model.LIMITS.previews) {
@@ -1043,6 +1061,7 @@ Item {
     id: previewProc
     property string url: ""
     property string path: ""
+    property int epoch: 0
     environment: ({ PIGEON_URL: Model.curlUrlConfig(url) })
     command: ["bash", "-c",
       'set -o pipefail; umask 077; max=$1; out=$2; '
@@ -1052,7 +1071,7 @@ Item {
       + '&& (( $(stat -c %s -- "$out.part") <= max )) && mv -f -- "$out.part" "$out" && exit 0; '
       + 'rm -f -- "$out.part"; exit 1',
       "pigeon-preview", String(Model.LIMITS.preview), path]
-    onExited: function(exitCode) { root.finishPreview(url, path, exitCode === 0) }
+    onExited: function(exitCode) { root.finishPreview(url, path, exitCode === 0, epoch) }
   }
 
   function copyMessage(msg) {
@@ -1093,6 +1112,7 @@ Item {
       var url = Model.safeHttpUrl(action.url)
       if (!Model.curlUrlConfig(url)) return
       if (httpActionProc.running) return
+      httpActionProc.account = accountKey
       httpActionProc.stateKey = actionKey(msg, index)
       httpActionProc.clearAfter = action.clear === true ? msg.id : ""
       httpActionProc.method = action.method || "POST"
@@ -1107,6 +1127,7 @@ Item {
 
   Process {
     id: httpActionProc
+    property string account: ""
     property string stateKey: ""
     property string clearAfter: ""
     property string method: "POST"
@@ -1130,6 +1151,7 @@ Item {
     onExited: function(exitCode) {
       var code = parseInt(String(actionOut.text || "").trim(), 10) || 0
       var ok = exitCode === 0 && code >= 200 && code < 300
+      if (!Model.isAccountKey(account) || account !== root.accountKey) return
       root.setActionState(stateKey, ok ? "ok" : ("failed" + (code ? " (" + code + ")" : "")))
       if (ok && clearAfter) root.remove(clearAfter)
     }
@@ -1151,6 +1173,7 @@ Item {
     var tagList = Model.parseTopics(tags)
     if (tagList.length) payload.tags = tagList
     publishProc.payload = JSON.stringify(payload)
+    publishProc.account = accountKey
     ownPending = ownPending.concat([{ topic: t, message: payload.message, title: payload.title || "", at: Date.now() }])
     publishing = true
     publishOk = false
@@ -1169,6 +1192,7 @@ Item {
 
   Process {
     id: publishProc
+    property string account: ""
     property string payload: ""
     environment: ({ PIGEON_AUTH: root.authHeader, PIGEON_BODY: payload, PIGEON_URL: Model.curlUrlConfig(root.server) })
     command: ["bash", "-c",
@@ -1190,7 +1214,7 @@ Item {
       var code = parseInt(out.slice(nl + 1).trim(), 10) || 0
       var body = nl >= 0 ? out.slice(0, nl) : ""
       var ok = exitCode === 0 && code >= 200 && code < 300
-      if (ok) {
+      if (ok && account === root.accountKey) {
         try {
           var sent = JSON.parse(body)
           if (sent && sent.id) {
