@@ -659,7 +659,7 @@ test("stashTake removes and returns one account", () => {
   assert.equal(Object.keys(stash).length, 2)
 })
 
-test("restoreSnapshot brings back read state, deletions and expired rows", () => {
+test("restoreSnapshot brings back read state, deletions, expired rows and other topics", () => {
   const current = {
     messages: [msg({ id: "new", time: 50, unread: true }), msg({ id: "kept", time: 30, unread: false }), msg({ id: "deleted", time: 20, unread: false })],
     tombstones: { gone: true },
@@ -672,14 +672,14 @@ test("restoreSnapshot brings back read state, deletions and expired rows", () =>
     cursors: { alerts: 30, home: 25, removed: 40 },
     cursorTime: 30
   }
-  const r = Model.restoreSnapshot(current, snapshot, ["alerts", "home"], 200)
-  assert.deepEqual(r.messages.map(m => m.id), ["new", "kept", "expired"])
-  assert.equal(r.messages[1].unread, true)
-  assert.equal(r.messages[1].title, "")
+  const r = Model.restoreSnapshot(current, snapshot, 200)
+  assert.deepEqual(r.messages.map(m => m.id), ["new", "other", "kept", "expired"])
+  assert.equal(r.messages[2].unread, true)
+  assert.equal(r.messages[2].title, "")
   assert.equal(current.messages[1].unread, false)
   assert.equal(r.messages[0].unread, true)
   assert.deepEqual(r.tombstones, { deleted: true, gone: true })
-  assert.deepEqual(r.cursors, { alerts: 50, home: 25 })
+  assert.deepEqual(r.cursors, { alerts: 50, home: 25, removed: 40 })
   assert.equal(r.cursorTime, 50)
 })
 
@@ -688,11 +688,38 @@ test("restoreSnapshot into an empty inbox restores the account as saved", () => 
     messages: [msg({ id: "b", time: 20 }), msg({ id: "a", time: 10, unread: false })],
     tombstones: { z: true }, cursors: { alerts: 20 }, cursorTime: 20
   }
-  const r = Model.restoreSnapshot({ messages: [], tombstones: {}, cursors: {}, cursorTime: 0 }, snapshot, [], 200)
+  const r = Model.restoreSnapshot({ messages: [], tombstones: {}, cursors: {}, cursorTime: 0 }, snapshot, 200)
   assert.deepEqual(r.messages.map(m => [m.id, m.unread]), [["b", true], ["a", false]])
   assert.deepEqual(r.tombstones, { z: true })
   assert.deepEqual(r.cursors, { alerts: 20 })
-  const capped = Model.restoreSnapshot({ messages: [] }, snapshot, ["alerts"], 1)
+  const capped = Model.restoreSnapshot({ messages: [] }, snapshot, 1)
   assert.deepEqual(capped.messages.map(m => m.id), ["b"])
-  assert.deepEqual(Model.restoreSnapshot(null, null, [], 200).messages, [])
+  assert.deepEqual(Model.restoreSnapshot(null, null, 200).messages, [])
+})
+
+test("visibleMessages shows configured topics only and keeps the rest", () => {
+  const list = [msg({ id: "a", topic: "alerts" }), null, msg({ id: "h", topic: "home" })]
+  assert.deepEqual(Model.visibleMessages(list, ["alerts"]).map(m => m.id), ["a"])
+  assert.deepEqual(Model.visibleMessages(list, ["alerts", "home"]).map(m => m.id), ["a", "h"])
+  assert.deepEqual(Model.visibleMessages(list, []), [])
+  assert.deepEqual(Model.visibleMessages(list, null), [])
+  assert.equal(list.length, 3)
+})
+
+test("validCursors keeps valid topics from any saved map", () => {
+  assert.deepEqual(Model.validCursors({ alerts: 5, home: "7", "a/b": 3, neg: -1 }), { alerts: 5, home: 7 })
+  assert.deepEqual(Model.validCursors(null), {})
+  assert.deepEqual(Model.validCursors([5]), {})
+})
+
+test("switching to the oldest hidden inbox restores it when the stash is full", () => {
+  const s = (t) => ({ savedAt: t, messages: [msg({ id: "x" + t })], tombstones: {}, cursors: {}, cursorTime: 0 })
+  let stash = {}
+  stash[KEY_A] = s(1)
+  stash[KEY_B] = s(2)
+  stash[KEY_C] = s(3)
+  const taken = Model.stashTake(stash, KEY_A)
+  const next = Model.stashPut(taken.stash, KEY_D, s(4), 3)
+  assert.equal(taken.snapshot.messages[0].id, "x1")
+  assert.deepEqual(Object.keys(next).sort(), [KEY_B, KEY_C, KEY_D].sort())
 })

@@ -127,7 +127,7 @@ Panel {
   property string dBackfill: "all"
   property string dMaxMessages: "200"
 
-  readonly property var allMessages: service ? service.messages : []
+  readonly property var allMessages: service ? service.visibleMessages : []
   readonly property var rows: Model.filterMessages(allMessages, topicFilter, query)
   readonly property var topicTabs: buildTopicTabs(allMessages, service ? service.topics : [])
   readonly property bool showTabs: topicTabs.length > 1

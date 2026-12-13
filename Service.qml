@@ -92,21 +92,13 @@ Item {
   function reconcileTopics() {
     if (configuredTopics === null) return
     var current = configuredTopics.slice()
-    var removed = []
-    for (var i = 0; i < subscribedTopics.length; i++) {
-      if (current.indexOf(subscribedTopics[i]) === -1) removed.push(subscribedTopics[i])
-    }
-    var same = removed.length === 0 && current.length === subscribedTopics.length
-    if (same) return
-    for (var r = 0; r < removed.length; r++) {
-      clear(removed[r])
-      var next = {}
-      for (var k in cursors) if (k !== removed[r]) next[k] = cursors[k]
-      cursors = next
-    }
+    if (current.join(",") === subscribedTopics.join(",")) return
     subscribedTopics = current
     scheduleSave()
   }
+
+  readonly property var visibleMessages: Model.visibleMessages(messages, topics)
+  onVisibleMessagesChanged: recount()
   readonly property bool authIncomplete: authMode !== "none" && authHeader === ""
   readonly property string authProblem: {
     if (!authIncomplete) return ""
@@ -135,9 +127,8 @@ Item {
 
   function reconcileAccount() {
     if (!accountKey || accountKey === stateAccount) return
-    var kept = Model.isAccountKey(stateAccount) ? Model.stashPut(stash, stateAccount, currentSnapshot(), stashLimit) : stash
-    var taken = Model.stashTake(kept, accountKey)
-    stash = taken.stash
+    var taken = Model.stashTake(stash, accountKey)
+    stash = Model.isAccountKey(stateAccount) ? Model.stashPut(taken.stash, stateAccount, currentSnapshot(), stashLimit) : taken.stash
     stateAccount = accountKey
     resetInbox()
     if (taken.snapshot && Model.isAccountKey(accountKey)) applySnapshot(taken.snapshot)
@@ -158,7 +149,7 @@ Item {
   }
 
   function applySnapshot(snapshot) {
-    var restored = Model.restoreSnapshot({ messages: messages, tombstones: tombstones, cursors: cursors, cursorTime: cursorTime }, snapshot, subscribedTopics, maxMessages)
+    var restored = Model.restoreSnapshot({ messages: messages, tombstones: tombstones, cursors: cursors, cursorTime: cursorTime }, snapshot, maxMessages)
     messages = restored.messages
     tombstones = restored.tombstones
     cursors = restored.cursors
@@ -178,6 +169,13 @@ Item {
   function discardLegacy() {
     if (legacyInbox === null) return
     legacyInbox = null
+    scheduleSave()
+  }
+
+  function forgetHidden() {
+    stash = ({})
+    legacyInbox = null
+    if (configuredTopics !== null) messages = visibleMessages
     scheduleSave()
   }
 
@@ -258,13 +256,13 @@ Item {
   }
 
   function recount() {
-    var c = Model.countUnread(messages, "")
+    var c = Model.countUnread(visibleMessages, "")
     unreadCount = c.unread
     urgentUnreadCount = c.urgent
   }
 
   function unreadFor(topic) {
-    return Model.countUnread(messages, topic).unread
+    return Model.countUnread(visibleMessages, topic).unread
   }
 
   Process {
@@ -280,7 +278,10 @@ Item {
     atomicWrites: true
     printErrors: false
     onLoaded: root.applyState(text())
-    onLoadFailed: root.applyState("")
+    onLoadFailed: {
+      root.stateReadFailed = true
+      root.applyState("")
+    }
   }
 
   function applyState(raw) {
@@ -292,16 +293,11 @@ Item {
       stash = Model.cleanStash(parsed.stash, maxMessages, stashLimit)
       legacyInbox = Model.inboxSnapshot(parsed.legacy, maxMessages)
       if (owned) {
-        var list = Array.isArray(parsed.messages) ? parsed.messages : []
-        var cleaned = []
-        for (var i = 0; i < list.length; i++) {
-          var m = list[i]
-          if (m && m.id && (!subscribedTopics.length || subscribedTopics.indexOf(m.topic) !== -1)) cleaned.push(m)
-        }
-        messages = cleaned.slice(0, maxMessages)
-        cursorTime = Number(parsed.cursorTime || 0)
-        cursors = Model.pickCursors(parsed.cursors, subscribedTopics.length ? subscribedTopics : topics)
-        tombstones = Model.lastKeys(parsed.tombstones, Model.LIMITS.tombstones)
+        var own = Model.inboxSnapshot(parsed, maxMessages)
+        messages = own ? own.messages : []
+        cursorTime = own ? own.cursorTime : 0
+        cursors = Model.validCursors(parsed.cursors)
+        tombstones = own ? own.tombstones : ({})
       } else {
         if (!legacyInbox) legacyInbox = Model.inboxSnapshot(parsed, maxMessages)
         messages = []
@@ -317,11 +313,6 @@ Item {
     if (!stateLoaded) {
       stateLoaded = true
       reconcileAccount()
-      if (subscribedTopics.length === 0) {
-        var seen = {}
-        for (var m = 0; m < messages.length; m++) if (messages[m]) seen[messages[m].topic] = true
-        subscribedTopics = Object.keys(seen)
-      }
       reconcileTopics()
       reconnectSoon.restart()
     }
@@ -335,8 +326,11 @@ Item {
 
   function scheduleSave() { saveTimer.restart() }
 
+  property bool stateReadFailed: false
+
   function saveNow() {
-    if (!dirReady) { saveTimer.restart(); return }
+    if (stateReadFailed) return
+    if (!dirReady || !stateLoaded) { saveTimer.restart(); return }
     var payload = {
       version: 2,
       savedAt: Date.now(),
@@ -862,7 +856,7 @@ Item {
     var changed = false
     var cleared = []
     var next = messages.map(function(m) {
-      if (!m || !m.unread) return m
+      if (!m || !m.unread || topics.indexOf(m.topic) === -1) return m
       if (topic && m.topic !== topic) return m
       changed = true
       var copy = Util.cloneJson(m)
@@ -904,9 +898,10 @@ Item {
   function clear(topic) {
     var gone = []
     var next = messages.filter(function(m) {
-      var keep = m && topic && m.topic !== topic
-      if (!keep && m) gone.push(m.id)
-      return keep
+      if (!m) return false
+      var hit = topics.indexOf(m.topic) !== -1 && (!topic || m.topic === topic)
+      if (hit) gone.push(m.id)
+      return !hit
     })
     if (next.length === messages.length) return
     bury(gone)
@@ -1214,7 +1209,8 @@ Item {
         topics: root.topics,
         unread: root.unreadCount,
         urgent: root.urgentUnreadCount,
-        total: root.messages.length,
+        total: root.visibleMessages.length,
+        hiddenInboxes: Object.keys(root.stash).length + (root.legacyInbox ? 1 : 0),
         muted: root.muted,
         lastError: root.lastError,
         syncError: root.syncError
@@ -1227,6 +1223,7 @@ Item {
 
     function markAllRead(): void { root.markAllRead("") }
     function clear(): void { root.clear("") }
+    function forgetHidden(): void { root.forgetHidden() }
     function reconnect(): void { root.reconnect() }
     function reload(): void { root.reload() }
     function mute(seconds: string): void { root.setMute(parseInt(seconds, 10)) }

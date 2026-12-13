@@ -198,6 +198,19 @@ function isAccountKey(value) {
   return typeof value === "string" && /^[0-9a-f]{32}$/.test(value)
 }
 
+function validCursors(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {}
+  return pickCursors(raw, Object.keys(raw))
+}
+
+function visibleMessages(list, topics) {
+  var allowed = toList(topics)
+  var rows = toList(list)
+  var out = []
+  for (var i = 0; i < rows.length; i++) if (rows[i] && allowed.indexOf(rows[i].topic) !== -1) out.push(rows[i])
+  return out
+}
+
 function inboxSnapshot(raw, cap) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
   var limit = Math.max(1, parseInt(cap, 10) || 200)
@@ -209,7 +222,7 @@ function inboxSnapshot(raw, cap) {
   }
   var tombstones = lastKeys(raw.tombstones, LIMITS.tombstones)
   if (!messages.length && !Object.keys(tombstones).length) return null
-  var cursors = raw.cursors && typeof raw.cursors === "object" && !Array.isArray(raw.cursors) ? pickCursors(raw.cursors, Object.keys(raw.cursors)) : {}
+  var cursors = validCursors(raw.cursors)
   var cursorTime = Number(raw.cursorTime)
   var savedAt = Number(raw.savedAt)
   return {
@@ -257,7 +270,7 @@ function stashTake(stash, key) {
   return { snapshot: found, stash: rest }
 }
 
-function restoreSnapshot(current, snapshot, topics, cap) {
+function restoreSnapshot(current, snapshot, cap) {
   var cur = current || {}
   var messages = Array.isArray(cur.messages) ? cur.messages : []
   var tombstones = {}
@@ -266,7 +279,6 @@ function restoreSnapshot(current, snapshot, topics, cap) {
   for (var a in oldDead) if (oldDead[a] === true) tombstones[a] = true
   for (var b in curDead) if (curDead[b] === true) tombstones[b] = true
   tombstones = lastKeys(tombstones, LIMITS.tombstones)
-  var allowed = toList(topics)
   var older = snapshot && Array.isArray(snapshot.messages) ? snapshot.messages : []
   var byId = {}
   for (var i = 0; i < older.length; i++) if (older[i] && older[i].id) byId[older[i].id] = older[i]
@@ -287,7 +299,6 @@ function restoreSnapshot(current, snapshot, topics, cap) {
   for (var n = 0; n < older.length; n++) {
     var o = older[n]
     if (!o || !o.id || seen[o.id] || tombstones[o.id] === true) continue
-    if (allowed.length && allowed.indexOf(o.topic) === -1) continue
     seen[o.id] = true
     merged.push(o)
   }
@@ -298,10 +309,7 @@ function restoreSnapshot(current, snapshot, topics, cap) {
   var curCursors = cur.cursors || {}
   var oldCursors = snapshot && snapshot.cursors ? snapshot.cursors : {}
   for (var c in curCursors) cursors[c] = curCursors[c]
-  for (var d in oldCursors) {
-    if (allowed.length && allowed.indexOf(d) === -1) continue
-    if (!(Number(cursors[d]) >= Number(oldCursors[d]))) cursors[d] = oldCursors[d]
-  }
+  for (var d in oldCursors) if (!(Number(cursors[d]) >= Number(oldCursors[d]))) cursors[d] = oldCursors[d]
   return {
     messages: order.slice(0, limit).map(function(entry) { return entry.msg }),
     tombstones: tombstones,
