@@ -141,7 +141,7 @@ Item {
 
   function relatedKeysNow() {
     if (!widgetEntry || authIncomplete) return []
-    var ids = Model.relatedAccountIds(server, authMode, setting("token", ""), setting("username", ""))
+    var ids = Model.relatedAccountIds(server, authMode, setting("token", ""), setting("username", ""), setting("password", ""))
     var keys = []
     for (var i = 0; i < ids.length; i++) keys.push(Qt.md5(ids[i]))
     return keys
@@ -155,7 +155,7 @@ Item {
     var rest = stash
     var found = []
     if (Model.isAccountKey(accountKey)) {
-      var keys = [accountKey].concat(related)
+      var keys = related.slice().reverse().concat([accountKey])
       for (var i = 0; i < keys.length; i++) {
         var taken = Model.stashTake(rest, keys[i])
         rest = taken.stash
@@ -170,7 +170,11 @@ Item {
       return
     }
     stash = rest
-    for (var j = 0; j < found.length; j++) applySnapshot(found[j])
+    var merged = Model.mergeSnapshots(found.concat([{ messages: messages, tombstones: tombstones, cursors: cursors, cursorTime: cursorTime }]), Model.LIMITS.storedMessages)
+    messages = merged.messages
+    tombstones = merged.tombstones
+    cursors = merged.cursors
+    cursorTime = merged.cursorTime
     recount()
     scheduleSave()
   }

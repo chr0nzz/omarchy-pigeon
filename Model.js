@@ -217,20 +217,50 @@ function previousAccountId(server, mode, token, username) {
   return s && login && splitServer(s).credentials ? s + "\n" + login : ""
 }
 
-function relatedAccountIds(server, mode, token, username) {
+function urlLoginForms(mode, token, username, password) {
+  var m = String(mode || "none").toLowerCase()
+  var u = ""
+  var p = ""
+  if (m === "token" || m === "bearer") p = String(token || "").trim()
+  else if (m === "basic" || m === "password") {
+    u = String(username || "")
+    p = String(password || "")
+  }
+  if (!u && !p) return []
+  var raw = u + (p ? ":" + p : "")
+  var encoded = encodeURIComponent(u) + (p ? ":" + encodeURIComponent(p) : "")
+  return raw === encoded ? [raw] : [raw, encoded]
+}
+
+function relatedAccountIds(server, mode, token, username, password) {
   var s = normalizeServer(server)
   var own = accountId(s, mode, token, username)
   var out = []
   var candidates = [previousAccountId(s, mode, token, username)]
-  if (own && !/\nnone$/.test(own) && /^https:\/\//i.test(s)) {
-    var plain = "http://" + s.slice(8)
-    candidates.push(accountId(plain, mode, token, username), previousAccountId(plain, mode, token, username))
+  var bare = /^(https?):\/\/([\s\S]*)$/i.exec(splitServer(s).server)
+  if (own && bare && !/\nnone$/.test(own)) {
+    var schemes = [bare[1]]
+    if (/^https$/i.test(bare[1]) && plainHttp("http://" + bare[2])) {
+      var plain = "http://" + s.slice(8)
+      candidates.push(accountId(plain, mode, token, username), previousAccountId(plain, mode, token, username))
+      schemes.push("http")
+    }
+    var forms = urlLoginForms(mode, token, username, password)
+    for (var f = 0; f < forms.length; f++)
+      for (var k = 0; k < schemes.length; k++) candidates.push(schemes[k] + "://" + forms[f] + "@" + bare[2] + "\nnone")
   }
   for (var i = 0; i < candidates.length; i++) {
     var id = candidates[i]
     if (id && id !== own && out.indexOf(id) === -1) out.push(id)
   }
   return out
+}
+
+function mergeSnapshots(list, cap) {
+  var merged = { messages: [], tombstones: {}, cursors: {}, cursorTime: 0 }
+  var items = Array.isArray(list) ? list : []
+  for (var i = 0; i < items.length; i++) if (items[i]) merged = restoreSnapshot(merged, items[i], cap)
+  return merged
 }
 
 function serverOrigin(value) {

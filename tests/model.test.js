@@ -165,15 +165,33 @@ test("previousAccountId gives the key older versions used for credentials in the
 })
 
 test("relatedAccountIds finds the same login saved for plain http or by an older version", () => {
-  assert.deepEqual(Model.relatedAccountIds("https://a.test", "token", "tk_a"), ["http://a.test\ntoken\ntk_a"])
-  assert.deepEqual(Model.relatedAccountIds("a.test/ntfy/", "basic", "", "alice"), ["http://a.test/ntfy\nbasic\nalice"])
+  assert.deepEqual(Model.relatedAccountIds("https://a.test", "token", "tk_a"), ["http://a.test\ntoken\ntk_a", "https://:tk_a@a.test\nnone", "http://:tk_a@a.test\nnone"])
+  assert.deepEqual(Model.relatedAccountIds("a.test/ntfy/", "basic", "", "alice"), ["http://a.test/ntfy\nbasic\nalice", "https://alice@a.test/ntfy\nnone", "http://alice@a.test/ntfy\nnone"])
+  assert.deepEqual(Model.relatedAccountIds("https://a.test", "basic", "", "a@b", "p w"), ["http://a.test\nbasic\na@b", "https://a@b:p w@a.test\nnone", "http://a@b:p w@a.test\nnone", "https://a%40b:p%20w@a.test\nnone", "http://a%40b:p%20w@a.test\nnone"])
   assert.deepEqual(Model.relatedAccountIds("https://a.test", "none"), [])
   assert.deepEqual(Model.relatedAccountIds("https://alice:pw@a.test", "none"), ["https://alice:pw@a.test\nnone", "http://a.test\nbasic\nalice", "http://alice:pw@a.test\nnone"])
-  assert.deepEqual(Model.relatedAccountIds("http://a.test", "token", "tk_a"), [])
+  assert.deepEqual(Model.relatedAccountIds("https://localhost:2586", "token", "tk_a"), ["https://:tk_a@localhost:2586\nnone"])
+  assert.deepEqual(Model.relatedAccountIds("http://localhost:2586", "token", "tk_a"), ["http://:tk_a@localhost:2586\nnone"])
   assert.deepEqual(Model.relatedAccountIds("https://a.test", "token", ""), [])
   assert.deepEqual(Model.relatedAccountIds("", "none"), [])
   assert.equal(Model.relatedAccountIds("https://a.test", "token", "tk_a").indexOf(Model.accountId("http://a.test", "token", "tk_b")), -1)
   assert.equal(Model.relatedAccountIds("https://a.test", "token", "tk_a").indexOf(Model.accountId("http://b.test", "token", "tk_a")), -1)
+})
+
+test("mergeSnapshots lets the last snapshot win read state and keeps every row", () => {
+  const older = { messages: [msg({ id: "x", time: 30, unread: true }), msg({ id: "o", time: 10, unread: true })], tombstones: { d: true }, cursors: { alerts: 30 }, cursorTime: 30 }
+  const current = { messages: [msg({ id: "x", time: 30, unread: false }), msg({ id: "d", time: 20 }), msg({ id: "c", time: 40, unread: false })], tombstones: {}, cursors: { alerts: 40 }, cursorTime: 40 }
+  const r = Model.mergeSnapshots([older, current], 200)
+  assert.deepEqual(r.messages.map(m => m.id), ["c", "x", "o"])
+  assert.equal(r.messages[1].unread, false)
+  assert.equal(r.messages[2].unread, true)
+  assert.deepEqual(r.tombstones, { d: true })
+  assert.deepEqual(r.cursors, { alerts: 40 })
+  assert.equal(r.cursorTime, 40)
+  const back = Model.mergeSnapshots([current, older], 200)
+  assert.equal(back.messages.find(m => m.id === "x").unread, true)
+  assert.deepEqual(Model.mergeSnapshots([null, current], 200).messages.map(m => m.id), ["c", "x", "d"])
+  assert.deepEqual(Model.mergeSnapshots(null, 200).messages, [])
 })
 
 test("splitServer and displayServer drop credentials from the server URL", () => {
