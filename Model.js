@@ -217,7 +217,11 @@ function previousAccountId(server, mode, token, username) {
   return s && login && splitServer(s).credentials ? s + "\n" + login : ""
 }
 
-function urlLoginForms(mode, token, username, password) {
+function encodeUserinfo(value) {
+  try { return encodeURIComponent(value) } catch (e) { return null }
+}
+
+function urlLoginIds(scheme, rest, mode, token, username, password) {
   var m = String(mode || "none").toLowerCase()
   var u = ""
   var p = ""
@@ -227,9 +231,19 @@ function urlLoginForms(mode, token, username, password) {
     p = String(password || "")
   }
   if (!u && !p) return []
-  var raw = u + (p ? ":" + p : "")
-  var encoded = encodeURIComponent(u) + (p ? ":" + encodeURIComponent(p) : "")
-  return raw === encoded ? [raw] : [raw, encoded]
+  var forms = [u + (p ? ":" + p : "")]
+  var eu = encodeUserinfo(u)
+  var ep = encodeUserinfo(p)
+  if (eu !== null && ep !== null) forms.push(eu + (p ? ":" + ep : ""))
+  var base = splitServer(scheme + "://" + rest).server
+  var out = []
+  for (var i = 0; i < forms.length; i++) {
+    var url = scheme + "://" + forms[i] + "@" + rest
+    var parts = splitServer(url)
+    var id = url + "\nnone"
+    if (parts.credentials && parts.server === base && parts.user === u && parts.password === p && out.indexOf(id) === -1) out.push(id)
+  }
+  return out
 }
 
 function relatedAccountIds(server, mode, token, username, password) {
@@ -245,9 +259,7 @@ function relatedAccountIds(server, mode, token, username, password) {
       candidates.push(accountId(plain, mode, token, username), previousAccountId(plain, mode, token, username))
       schemes.push("http")
     }
-    var forms = urlLoginForms(mode, token, username, password)
-    for (var f = 0; f < forms.length; f++)
-      for (var k = 0; k < schemes.length; k++) candidates.push(schemes[k] + "://" + forms[f] + "@" + bare[2] + "\nnone")
+    for (var k = 0; k < schemes.length; k++) candidates = candidates.concat(urlLoginIds(schemes[k], bare[2], mode, token, username, password))
   }
   for (var i = 0; i < candidates.length; i++) {
     var id = candidates[i]
@@ -259,7 +271,20 @@ function relatedAccountIds(server, mode, token, username, password) {
 function mergeSnapshots(list, cap) {
   var merged = { messages: [], tombstones: {}, cursors: {}, cursorTime: 0 }
   var items = Array.isArray(list) ? list : []
-  for (var i = 0; i < items.length; i++) if (items[i]) merged = restoreSnapshot(merged, items[i], cap)
+  var dead = {}
+  for (var i = 0; i < items.length; i++) {
+    if (!items[i]) continue
+    merged = restoreSnapshot(merged, items[i], cap)
+    var t = items[i].tombstones || {}
+    for (var k in t) {
+      if (t[k] !== true) continue
+      delete dead[k]
+      dead[k] = true
+    }
+  }
+  dead = lastKeys(dead, LIMITS.tombstones)
+  merged.messages = merged.messages.filter(function(msg) { return dead[msg.id] !== true })
+  merged.tombstones = dead
   return merged
 }
 

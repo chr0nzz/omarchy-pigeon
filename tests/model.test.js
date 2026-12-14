@@ -167,7 +167,11 @@ test("previousAccountId gives the key older versions used for credentials in the
 test("relatedAccountIds finds the same login saved for plain http or by an older version", () => {
   assert.deepEqual(Model.relatedAccountIds("https://a.test", "token", "tk_a"), ["http://a.test\ntoken\ntk_a", "https://:tk_a@a.test\nnone", "http://:tk_a@a.test\nnone"])
   assert.deepEqual(Model.relatedAccountIds("a.test/ntfy/", "basic", "", "alice"), ["http://a.test/ntfy\nbasic\nalice", "https://alice@a.test/ntfy\nnone", "http://alice@a.test/ntfy\nnone"])
-  assert.deepEqual(Model.relatedAccountIds("https://a.test", "basic", "", "a@b", "p w"), ["http://a.test\nbasic\na@b", "https://a@b:p w@a.test\nnone", "http://a@b:p w@a.test\nnone", "https://a%40b:p%20w@a.test\nnone", "http://a%40b:p%20w@a.test\nnone"])
+  assert.deepEqual(Model.relatedAccountIds("https://a.test", "basic", "", "a@b", "p w"), ["http://a.test\nbasic\na@b", "https://a@b:p w@a.test\nnone", "https://a%40b:p%20w@a.test\nnone", "http://a@b:p w@a.test\nnone", "http://a%40b:p%20w@a.test\nnone"])
+  assert.deepEqual(Model.relatedAccountIds("https://a.test", "basic", "", "b.test", "8080/x"), ["http://a.test\nbasic\nb.test", "https://b.test:8080%2Fx@a.test\nnone", "http://b.test:8080%2Fx@a.test\nnone"])
+  assert.deepEqual(Model.relatedAccountIds("https://a.test", "basic", "", "a:x", "pw"), ["http://a.test\nbasic\na:x", "https://a%3Ax:pw@a.test\nnone", "http://a%3Ax:pw@a.test\nnone"])
+  assert.deepEqual(Model.relatedAccountIds("https://a.test", "basic", "", "alice", "p%41"), ["http://a.test\nbasic\nalice", "https://alice:p%2541@a.test\nnone", "http://alice:p%2541@a.test\nnone"])
+  assert.deepEqual(Model.relatedAccountIds("https://a.test", "basic", "", "alice", "x\ud800"), ["http://a.test\nbasic\nalice", "https://alice:x\ud800@a.test\nnone", "http://alice:x\ud800@a.test\nnone"])
   assert.deepEqual(Model.relatedAccountIds("https://a.test", "none"), [])
   assert.deepEqual(Model.relatedAccountIds("https://alice:pw@a.test", "none"), ["https://alice:pw@a.test\nnone", "http://a.test\nbasic\nalice", "http://alice:pw@a.test\nnone"])
   assert.deepEqual(Model.relatedAccountIds("https://localhost:2586", "token", "tk_a"), ["https://:tk_a@localhost:2586\nnone"])
@@ -192,6 +196,19 @@ test("mergeSnapshots lets the last snapshot win read state and keeps every row",
   assert.equal(back.messages.find(m => m.id === "x").unread, true)
   assert.deepEqual(Model.mergeSnapshots([null, current], 200).messages.map(m => m.id), ["c", "x", "d"])
   assert.deepEqual(Model.mergeSnapshots(null, 200).messages, [])
+})
+
+test("mergeSnapshots keeps the latest deletions when tombstones overflow", () => {
+  const many = {}
+  for (let i = 0; i < 1000; i++) many["t" + i] = true
+  const older = { messages: [msg({ id: "X", time: 30, unread: true }), msg({ id: "t5", time: 20 })], tombstones: many, cursors: {}, cursorTime: 0 }
+  const current = { messages: [msg({ id: "c", time: 40 })], tombstones: { X: true }, cursors: {}, cursorTime: 0 }
+  const r = Model.mergeSnapshots([older, current], 200)
+  assert.deepEqual(r.messages.map(m => m.id), ["c"])
+  assert.equal(r.tombstones.X, true)
+  assert.equal(Object.keys(r.tombstones).length, 1000)
+  assert.equal(r.tombstones.t0, undefined)
+  assert.equal(r.tombstones.t999, true)
 })
 
 test("splitServer and displayServer drop credentials from the server URL", () => {
