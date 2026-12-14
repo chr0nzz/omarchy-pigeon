@@ -428,6 +428,7 @@ Panel {
   function saveSettings() {
     var server = Model.normalizeServer(dServer)
     if (!server) return failSettings("Server URL is required")
+    if (Model.splitServer(server).credentials) return failSettings("Move the credentials from the server URL to Authentication")
     var topics = Model.parseTopics(dTopics)
     if (dTopics.trim() !== "" && topics.length === 0) return failSettings("Topic names may only use letters, digits, - and _")
     if (dAuth === "token" && dToken.trim() === "") return failSettings("Token auth needs an access token")
@@ -1115,7 +1116,9 @@ Panel {
               textFormat: Text.PlainText
               width: parent.width
               wrapMode: Text.Wrap
-              text: "Press s or the gear to open settings, or from a terminal:\nomarchy bar set xyzlab.pigeon server https://ntfy.example.com\nomarchy bar set xyzlab.pigeon topics alerts,home"
+              text: root.service && root.service.authIncomplete
+                ? "Press s or the gear to enter the credentials."
+                : "Press s or the gear to open settings, or from a terminal:\nomarchy bar set xyzlab.pigeon server https://ntfy.example.com\nomarchy bar set xyzlab.pigeon topics alerts,home"
               color: root.dim
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption

@@ -105,6 +105,39 @@ test("accountId separates servers and logins but not passwords", () => {
   assert.equal(Model.accountId("", "none"), "")
 })
 
+test("accountId treats credentials in the server URL as the matching login", () => {
+  assert.equal(Model.accountId("https://alice:pw@ntfy.example.com/", "none"), Model.accountId("https://ntfy.example.com", "basic", "", "alice"))
+  assert.equal(Model.accountId("https://alice@ntfy.example.com", "none"), "https://ntfy.example.com\nbasic\nalice")
+  assert.equal(Model.accountId("https://a%40b.c:p%3Aw@ntfy.example.com", "none"), "https://ntfy.example.com\nbasic\na@b.c")
+  assert.equal(Model.accountId("https://:tk_a@ntfy.example.com", "none"), Model.accountId("https://ntfy.example.com", "token", "tk_a"))
+  assert.notEqual(Model.accountId("https://:tk_b@ntfy.example.com", "none"), Model.accountId("https://:tk_a@ntfy.example.com", "none"))
+  assert.notEqual(Model.accountId("https://bob:pw@ntfy.example.com", "none"), Model.accountId("https://alice:pw@ntfy.example.com", "none"))
+  assert.equal(Model.accountId("https://:@ntfy.example.com", "none"), "https://ntfy.example.com\nnone")
+  assert.equal(Model.accountId("https://alice:pw@ntfy.example.com", "token", "tk_a"), Model.accountId("https://ntfy.example.com", "token", "tk_a"))
+  assert.equal(Model.accountId("https://%zz:pw@ntfy.example.com", "none"), "https://ntfy.example.com\nbasic\n%zz")
+})
+
+test("previousAccountId gives the key older versions used for credentials in the server URL", () => {
+  assert.equal(Model.previousAccountId("https://alice:pw@ntfy.example.com/", "none"), "https://alice:pw@ntfy.example.com\nnone")
+  assert.equal(Model.previousAccountId("https://:tk_a@ntfy.example.com", "token", "tk_b"), "https://:tk_a@ntfy.example.com\ntoken\ntk_b")
+  assert.equal(Model.previousAccountId("https://u@ntfy.example.com", "basic", "", "alice"), "https://u@ntfy.example.com\nbasic\nalice")
+  assert.equal(Model.previousAccountId("https://u@ntfy.example.com", "token", ""), "")
+  assert.equal(Model.previousAccountId("https://ntfy.example.com", "none"), "")
+  assert.equal(Model.previousAccountId("", "none"), "")
+  assert.notEqual(Model.previousAccountId("https://alice:pw@ntfy.example.com", "none"), Model.accountId("https://alice:pw@ntfy.example.com", "none"))
+})
+
+test("splitServer and displayServer drop credentials from the server URL", () => {
+  assert.deepEqual(Model.splitServer("https://alice:p%40w@ntfy.example.com:8443/ntfy/"), { server: "https://ntfy.example.com:8443/ntfy", credentials: true, user: "alice", password: "p@w" })
+  assert.deepEqual(Model.splitServer("ntfy.sh"), { server: "https://ntfy.sh", credentials: false, user: "", password: "" })
+  assert.equal(Model.splitServer("https://ntfy.example.com/a@b").credentials, false)
+  assert.equal(Model.splitServer("https://@ntfy.example.com").credentials, true)
+  assert.equal(Model.displayServer("https://a@b:c@ntfy.example.com/x"), "https://ntfy.example.com/x")
+  assert.equal(Model.displayServer("https://ntfy.example.com/a@b?c=d@e"), "https://ntfy.example.com/a@b?c=d@e")
+  assert.equal(Model.displayServer(""), "")
+  assert.equal(Model.displayServer(null), "")
+})
+
 test("serverOrigin keeps scheme, host and port only", () => {
   assert.equal(Model.serverOrigin("ntfy.sh"), "https://ntfy.sh")
   assert.equal(Model.serverOrigin("HTTPS://Ntfy.Example.com:443/prefix/"), "https://ntfy.example.com")

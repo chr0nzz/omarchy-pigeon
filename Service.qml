@@ -123,6 +123,11 @@ Item {
     var id = authIncomplete ? "" : Model.accountId(server, authMode, setting("token", ""), setting("username", ""))
     return id ? Qt.md5(id) : "incomplete"
   }
+  readonly property string previousAccountKey: {
+    if (!widgetEntry || authIncomplete) return ""
+    var id = Model.previousAccountId(server, authMode, setting("token", ""), setting("username", ""))
+    return id ? Qt.md5(id) : ""
+  }
   property string stateAccount: ""
   onAccountKeyChanged: if (stateLoaded) reconcileAccount()
 
@@ -137,8 +142,14 @@ Item {
   }
 
   function reconcileAccount() {
-    if (!accountKey || accountKey === stateAccount) return
+    if (!accountKey) return
+    if (previousAccountKey && stateAccount === previousAccountKey) {
+      stateAccount = accountKey
+      scheduleSave()
+    }
+    if (accountKey === stateAccount) return
     var taken = Model.stashTake(stash, accountKey)
+    if (!taken.snapshot && previousAccountKey) taken = Model.stashTake(taken.stash, previousAccountKey)
     stash = Model.isAccountKey(stateAccount) ? Model.stashPut(taken.stash, stateAccount, currentSnapshot(), stashLimit) : taken.stash
     stateAccount = accountKey
     resetInbox()
@@ -1304,7 +1315,7 @@ Item {
       return JSON.stringify({
         status: root.status,
         statusLine: root.statusLine,
-        server: root.server,
+        server: Model.displayServer(root.server),
         topics: root.topics,
         unread: root.unreadCount,
         urgent: root.urgentUnreadCount,

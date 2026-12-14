@@ -165,19 +165,56 @@ function authHeader(mode, token, username, password) {
   return ""
 }
 
-function accountId(server, mode, token, username) {
-  var s = normalizeServer(server)
-  if (!s) return ""
+function decodeUserinfo(value) {
+  try { return decodeURIComponent(value) } catch (e) { return value }
+}
+
+function splitServer(value) {
+  var s = normalizeServer(value)
+  var m = /^(https?:\/\/)([^\/?#]*)([\s\S]*)$/i.exec(s)
+  var at = m ? m[2].lastIndexOf("@") : -1
+  if (at < 0) return { server: s, credentials: false, user: "", password: "" }
+  var info = m[2].slice(0, at)
+  var colon = info.indexOf(":")
+  return {
+    server: m[1] + m[2].slice(at + 1) + m[3],
+    credentials: true,
+    user: decodeUserinfo(colon < 0 ? info : info.slice(0, colon)),
+    password: colon < 0 ? "" : decodeUserinfo(info.slice(colon + 1))
+  }
+}
+
+function displayServer(value) {
+  return splitServer(value).server
+}
+
+function loginId(mode, token, username) {
   var m = String(mode || "none").toLowerCase()
   if (m === "token" || m === "bearer") {
     var t = String(token || "").trim()
-    return t ? s + "\ntoken\n" + t : ""
+    return t ? "token\n" + t : ""
   }
   if (m === "basic" || m === "password") {
     var u = String(username || "")
-    return u ? s + "\nbasic\n" + u : ""
+    return u ? "basic\n" + u : ""
   }
-  return s + "\nnone"
+  return "none"
+}
+
+function accountId(server, mode, token, username) {
+  var parts = splitServer(server)
+  if (!parts.server) return ""
+  var login = loginId(mode, token, username)
+  var p = parts.password.trim()
+  if (login === "none" && parts.user) login = "basic\n" + parts.user
+  else if (login === "none" && p) login = "token\n" + p
+  return login ? parts.server + "\n" + login : ""
+}
+
+function previousAccountId(server, mode, token, username) {
+  var s = normalizeServer(server)
+  var login = loginId(mode, token, username)
+  return s && login && splitServer(s).credentials ? s + "\n" + login : ""
 }
 
 function serverOrigin(value) {
