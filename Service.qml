@@ -75,7 +75,9 @@ Item {
   readonly property string origin: Model.serverOrigin(server)
   readonly property string authServer: Model.serverOrigin(setting("authServer", ""))
   readonly property string savedAuthHeader: Model.authHeader(authMode, setting("token", ""), setting("username", ""), setting("password", ""))
-  readonly property string authHeader: Model.credentialsBound(server, authServer) ? savedAuthHeader : ""
+  readonly property bool plainHttp: Model.plainHttp(server)
+  readonly property bool urlCredentials: Model.splitServer(server).credentials
+  readonly property string authHeader: Model.credentialsBound(server, authServer) && Model.credentialsAllowed(server) ? savedAuthHeader : ""
   readonly property bool toastsEnabled: boolSetting("toasts", true)
   readonly property bool soundEnabled: boolSetting("sound", false)
   readonly property string soundPath: String(Qt.resolvedUrl("sounds/pigeon.wav")).replace(/^file:\/\//, "")
@@ -110,9 +112,10 @@ Item {
 
   readonly property var visibleMessages: Model.visibleMessages(messages, topics)
   onVisibleMessagesChanged: recount()
-  readonly property bool authIncomplete: authMode !== "none" && authHeader === ""
+  readonly property bool authIncomplete: (authMode !== "none" && authHeader === "") || (urlCredentials && plainHttp)
   readonly property string authProblem: {
     if (!authIncomplete) return ""
+    if (plainHttp) return "Credentials are only sent over https, " + origin + " is plain http"
     if (!savedAuthHeader) return "Auth mode " + authMode + " needs credentials"
     if (authServer) return "Credentials belong to " + authServer + ", enter them again for " + origin
     return "Confirm the credentials for " + origin + " in settings"

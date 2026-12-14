@@ -88,6 +88,8 @@ Enter tokens and passwords only in the settings editor, never with `omarchy bar 
 
 Auth and topic errors (401, 403, 404) show in the panel header and retry once a minute.
 
+Logins need an `https` server. Pigeon never sends a token or password over plain `http`, except to `localhost`, `127.0.0.1` or `[::1]` on this machine, and settings refuses to save a login for a plain `http` server. A login saved for one by an older version stops connecting until the server uses `https`, and its inbox stays hidden, not deleted.
+
 Changing the server in settings asks for the token or password again. When `authServer` is empty or points at another server, Pigeon sends no credentials and the panel says why. Credentials saved by older versions have no `authServer`: open settings and save once to confirm them.
 
 Each server and login has its own inbox. Changing the server, the token, or the basic auth username hides the current inbox and shows the one for the new login, or loads its history from the server. Switching back brings the hidden inbox back. Pigeon keeps the last 3 hidden inboxes. Removing a topic hides its messages, up to `maxMessages` of them, and adding it back shows them again. `omarchy-shell pigeon forgetHidden` deletes every hidden inbox and the messages of removed topics. Clearing the credentials or the server hides the inbox and dismisses its toasts until they are set again. Changing the server or any credential, or removing the widget, drops read sync clears that have not been sent yet.

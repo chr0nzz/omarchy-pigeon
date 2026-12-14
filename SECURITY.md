@@ -34,7 +34,8 @@ Only the latest release on `main` receives fixes.
 | `http` action | Any `http` or `https` URL from the message | Only on click or keypress, and only when `allowHttpActions` is on |
 
 `curl` runs with `-g`, so `[]` and `{}` in a URL are sent as written and never expand into several requests.
-`curl` follows at most 3 redirects and drops the `Authorization` header when a redirect leaves the original host.
+Tokens, passwords and credentials in the server URL are only sent over `https`, or over `http` to `localhost`, `127.0.0.0/8` or `[::1]` on this machine. For a login on any other plain `http` server Pigeon starts no stream, publish or read sync request, the panel says why, and settings refuses to save it.
+`curl` follows at most 3 redirects and drops the `Authorization` header when a redirect leaves the original host or switches from `https` to `http`.
 Only `http` and `https` URLs are ever opened or fetched. Anything else from a message is ignored.
 Topic names are limited to `[A-Za-z0-9_-]` so a message or setting cannot change the request path.
 Request bodies reach `curl` on stdin and header names are limited to token characters, so `@file` and other `curl` syntax in a message can never read a local file.

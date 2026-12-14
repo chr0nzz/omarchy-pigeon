@@ -438,6 +438,7 @@ Panel {
     if (dAuth === "basic" && dUser.trim() === "") return failSettings("Basic auth needs a username")
     var origin = Model.serverOrigin(server)
     if (dAuth !== "none" && !origin) return failSettings("Server URL is not valid")
+    if (dAuth !== "none" && Model.plainHttp(server)) return failSettings("Logins need an https server, " + origin + " is plain http")
     if (dAuth !== "none" && !secretConfirmed(origin)) return askSecret(origin)
     var max = parseInt(dMaxMessages, 10)
     if (!isFinite(max) || max < 20) return failSettings("Keep at least 20 messages")
@@ -1120,7 +1121,7 @@ Panel {
               width: parent.width
               wrapMode: Text.Wrap
               text: root.service && root.service.authIncomplete
-                ? "Press s or the gear to enter the credentials."
+                ? "Press s or the gear to open settings."
                 : "Press s or the gear to open settings, or from a terminal:\nomarchy bar set xyzlab.pigeon server https://ntfy.example.com\nomarchy bar set xyzlab.pigeon topics alerts,home"
               color: root.dim
               font.family: root.fontFamily

@@ -232,6 +232,20 @@ function credentialsBound(server, authServer) {
   return origin !== "" && serverOrigin(authServer) === origin
 }
 
+function loopbackHost(host) {
+  var h = String(host || "").replace(/:\d+$/, "")
+  return h === "localhost" || h === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)
+}
+
+function plainHttp(server) {
+  var m = /^http:\/\/(.+)$/.exec(serverOrigin(server))
+  return !!m && !loopbackHost(m[1])
+}
+
+function credentialsAllowed(server) {
+  return serverOrigin(server) !== "" && !plainHttp(server)
+}
+
 function isAccountKey(value) {
   return typeof value === "string" && /^[0-9a-f]{32}$/.test(value)
 }
