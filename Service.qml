@@ -139,35 +139,38 @@ Item {
     return Model.inboxSnapshot({ savedAt: Date.now(), cursorTime: cursorTime, cursors: cursors, tombstones: tombstones, messages: messages }, Model.LIMITS.storedMessages)
   }
 
-  function previousKeyNow() {
-    if (!widgetEntry || authIncomplete) return ""
-    var id = Model.previousAccountId(server, authMode, setting("token", ""), setting("username", ""))
-    return id ? Qt.md5(id) : ""
+  function relatedKeysNow() {
+    if (!widgetEntry || authIncomplete) return []
+    var ids = Model.relatedAccountIds(server, authMode, setting("token", ""), setting("username", ""))
+    var keys = []
+    for (var i = 0; i < ids.length; i++) keys.push(Qt.md5(ids[i]))
+    return keys
   }
 
   function reconcileAccount() {
     if (!accountKey) return
-    var previous = previousKeyNow()
-    if (previous && stateAccount === previous) {
-      stateAccount = accountKey
-      var dup = Model.stashTake(stash, accountKey)
-      if (dup.snapshot) {
-        stash = dup.stash
-        applySnapshot(dup.snapshot)
-        recount()
-      }
-      scheduleSave()
-    }
-    if (accountKey === stateAccount) return
-    var taken = Model.stashTake(stash, accountKey)
-    var old = previous ? Model.stashTake(taken.stash, previous) : { snapshot: null, stash: taken.stash }
-    stash = Model.isAccountKey(stateAccount) ? Model.stashPut(old.stash, stateAccount, currentSnapshot(), stashLimit) : old.stash
-    stateAccount = accountKey
-    resetInbox()
+    var related = relatedKeysNow()
+    var adopt = related.indexOf(stateAccount) !== -1
+    if (adopt) stateAccount = accountKey
+    var rest = stash
+    var found = []
     if (Model.isAccountKey(accountKey)) {
-      if (taken.snapshot) applySnapshot(taken.snapshot)
-      if (old.snapshot) applySnapshot(old.snapshot)
+      var keys = [accountKey].concat(related)
+      for (var i = 0; i < keys.length; i++) {
+        var taken = Model.stashTake(rest, keys[i])
+        rest = taken.stash
+        if (taken.snapshot) found.push(taken.snapshot)
+      }
     }
+    if (accountKey !== stateAccount) {
+      rest = Model.isAccountKey(stateAccount) ? Model.stashPut(rest, stateAccount, currentSnapshot(), stashLimit) : rest
+      stateAccount = accountKey
+      resetInbox()
+    } else if (!adopt && !found.length) {
+      return
+    }
+    stash = rest
+    for (var j = 0; j < found.length; j++) applySnapshot(found[j])
     recount()
     scheduleSave()
   }
@@ -482,7 +485,7 @@ Item {
     environment: ({ PIGEON_AUTH: root.authHeader, PIGEON_URL: Model.curlUrlConfig(streamUrl) })
     command: ["bash", "-c",
       '[[ -n ${PIGEON_URL:-} ]] || exit 2; exec 4< <(printf "%s" "$PIGEON_URL"); '
-      + 'args=(-sS -N -g --no-buffer --connect-timeout 15 --keepalive-time 30 -L --max-redirs 3 -A "omarchy-pigeon/1.0" -K /dev/fd/4); '
+      + 'args=(-sS -N -g --no-buffer --connect-timeout 15 --keepalive-time 30 -L --max-redirs 3 --proto =http,https --proto-redir =http,https -A "omarchy-pigeon/1.0" -K /dev/fd/4); '
       + 'if [[ -n ${PIGEON_AUTH:-} ]]; then exec 3< <(printf "Authorization: %s\\n" "$PIGEON_AUTH"); args+=(-H @/dev/fd/3); fi; '
       + 'max=65536; drain=1048576; '
       + 'trap "pkill -TERM -P $$; exit 143" TERM; '
@@ -903,7 +906,7 @@ Item {
     environment: ({ PIGEON_AUTH: auth, PIGEON_URL: urlConfig })
     command: ["bash", "-c",
       '[[ -n ${PIGEON_URL:-} ]] || exit 2; exec 4< <(printf "%s" "$PIGEON_URL"); '
-      + 'args=(-sS -g -X PUT -o /dev/null --connect-timeout 15 --max-time 30 -A "omarchy-pigeon/1.0" -K /dev/fd/4); '
+      + 'args=(-sS -g -X PUT -o /dev/null --proto =http,https --connect-timeout 15 --max-time 30 -A "omarchy-pigeon/1.0" -K /dev/fd/4); '
       + 'if [[ -n ${PIGEON_AUTH:-} ]]; then exec 3< <(printf "Authorization: %s\\n" "$PIGEON_AUTH"); args+=(-H @/dev/fd/3); fi; '
       + 'curl "${args[@]}" -w "%{http_code}"']
     stdout: StdioCollector {
@@ -1218,7 +1221,7 @@ Item {
     command: ["bash", "-c",
       'LC_ALL=C; [[ $PIGEON_METHOD =~ ^[A-Z]{1,16}$ ]] || exit 2; '
       + '[[ -n ${PIGEON_URL:-} ]] || exit 2; exec 4< <(printf "%s" "$PIGEON_URL"); '
-      + 'args=(-sS -g --connect-timeout 15 --max-time 30 --max-filesize 1048576 -X "$PIGEON_METHOD" -A "omarchy-pigeon/1.0" -K /dev/fd/4); '
+      + 'args=(-sS -g --proto =http,https --connect-timeout 15 --max-time 30 --max-filesize 1048576 -X "$PIGEON_METHOD" -A "omarchy-pigeon/1.0" -K /dev/fd/4); '
       + 're=$\'^[!#$%&\\\'*+.^_`|~0-9A-Za-z-]+: [[:print:]]*$\'; '
       + 'hdrs=(); while IFS= read -r h; do [[ $h =~ $re ]] && hdrs+=("$h"); done < <(jq -r \'to_entries[] | "\\(.key): \\(.value)" | select(test("[[:cntrl:]]") | not)\' <<<"$PIGEON_HEADERS" 2>/dev/null); '
       + 'if (( ${#hdrs[@]} )); then exec 3< <(printf "%s\\n" "${hdrs[@]}"); args+=(-H @/dev/fd/3); fi; '
@@ -1278,7 +1281,7 @@ Item {
     environment: ({ PIGEON_AUTH: root.authHeader, PIGEON_BODY: payload, PIGEON_URL: Model.curlUrlConfig(root.server) })
     command: ["bash", "-c",
       '[[ -n ${PIGEON_URL:-} ]] || exit 2; exec 4< <(printf "%s" "$PIGEON_URL"); '
-      + 'args=(-sS -g --connect-timeout 15 --max-time 30 --max-filesize 1048576 -H "Content-Type: application/json" -A "omarchy-pigeon/1.0" -K /dev/fd/4); '
+      + 'args=(-sS -g --proto =http,https --connect-timeout 15 --max-time 30 --max-filesize 1048576 -H "Content-Type: application/json" -A "omarchy-pigeon/1.0" -K /dev/fd/4); '
       + 'if [[ -n ${PIGEON_AUTH:-} ]]; then exec 3< <(printf "Authorization: %s\\n" "$PIGEON_AUTH"); args+=(-H @/dev/fd/3); fi; '
       + 'printf "%s" "$PIGEON_BODY" | curl "${args[@]}" -w \'\\n%{http_code}\' --data-binary @-']
     stdout: StdioCollector {

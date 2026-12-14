@@ -88,7 +88,7 @@ Enter tokens and passwords only in the settings editor, never with `omarchy bar 
 
 Auth and topic errors (401, 403, 404) show in the panel header and retry once a minute.
 
-Logins need an `https` server. Pigeon never sends a token or password over plain `http`, except to `localhost`, `127.0.0.1` or `[::1]` on this machine, and settings refuses to save a login for a plain `http` server. A login saved for one by an older version stops connecting until the server uses `https`, and its inbox stays hidden, not deleted.
+Logins need an `https` server. Pigeon never sends a token or password over plain `http`, except to `localhost`, `127.0.0.0/8` or `[::1]` on this machine, and settings refuses to save a login for a plain `http` server. A login saved for one by an older version stops connecting and its inbox is hidden. Save the same login for the `https` address of that server and the inbox comes back.
 
 Changing the server in settings asks for the token or password again. When `authServer` is empty or points at another server, Pigeon sends no credentials and the panel says why. Credentials saved by older versions have no `authServer`: open settings and save once to confirm them.
 

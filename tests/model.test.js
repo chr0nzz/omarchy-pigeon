@@ -126,6 +126,13 @@ test("plainHttp flags unencrypted servers except this machine", () => {
   assert.equal(Model.plainHttp("http://localhost.evil.test"), true)
   assert.equal(Model.plainHttp("http://localhost@evil.test"), true)
   assert.equal(Model.plainHttp("http://[::2]"), true)
+  assert.equal(Model.plainHttp("http://127.0.0.256"), true)
+  assert.equal(Model.plainHttp("http://127.999.0.1"), true)
+  assert.equal(Model.plainHttp("http://127.0.0.08"), true)
+  assert.equal(Model.plainHttp("http://127.0.0.099"), true)
+  assert.equal(Model.plainHttp("http://127.1"), true)
+  assert.equal(Model.plainHttp("http://localhost."), true)
+  assert.equal(Model.plainHttp("http://127.255.0.9"), false)
   assert.equal(Model.plainHttp("http://localhost:8080"), false)
   assert.equal(Model.plainHttp("http://LOCALHOST"), false)
   assert.equal(Model.plainHttp("http://127.0.0.1"), false)
@@ -155,6 +162,18 @@ test("previousAccountId gives the key older versions used for credentials in the
   assert.equal(Model.previousAccountId("https://ntfy.example.com", "none"), "")
   assert.equal(Model.previousAccountId("", "none"), "")
   assert.notEqual(Model.previousAccountId("https://alice:pw@ntfy.example.com", "none"), Model.accountId("https://alice:pw@ntfy.example.com", "none"))
+})
+
+test("relatedAccountIds finds the same login saved for plain http or by an older version", () => {
+  assert.deepEqual(Model.relatedAccountIds("https://a.test", "token", "tk_a"), ["http://a.test\ntoken\ntk_a"])
+  assert.deepEqual(Model.relatedAccountIds("a.test/ntfy/", "basic", "", "alice"), ["http://a.test/ntfy\nbasic\nalice"])
+  assert.deepEqual(Model.relatedAccountIds("https://a.test", "none"), [])
+  assert.deepEqual(Model.relatedAccountIds("https://alice:pw@a.test", "none"), ["https://alice:pw@a.test\nnone", "http://a.test\nbasic\nalice", "http://alice:pw@a.test\nnone"])
+  assert.deepEqual(Model.relatedAccountIds("http://a.test", "token", "tk_a"), [])
+  assert.deepEqual(Model.relatedAccountIds("https://a.test", "token", ""), [])
+  assert.deepEqual(Model.relatedAccountIds("", "none"), [])
+  assert.equal(Model.relatedAccountIds("https://a.test", "token", "tk_a").indexOf(Model.accountId("http://a.test", "token", "tk_b")), -1)
+  assert.equal(Model.relatedAccountIds("https://a.test", "token", "tk_a").indexOf(Model.accountId("http://b.test", "token", "tk_a")), -1)
 })
 
 test("splitServer and displayServer drop credentials from the server URL", () => {

@@ -217,6 +217,22 @@ function previousAccountId(server, mode, token, username) {
   return s && login && splitServer(s).credentials ? s + "\n" + login : ""
 }
 
+function relatedAccountIds(server, mode, token, username) {
+  var s = normalizeServer(server)
+  var own = accountId(s, mode, token, username)
+  var out = []
+  var candidates = [previousAccountId(s, mode, token, username)]
+  if (own && !/\nnone$/.test(own) && /^https:\/\//i.test(s)) {
+    var plain = "http://" + s.slice(8)
+    candidates.push(accountId(plain, mode, token, username), previousAccountId(plain, mode, token, username))
+  }
+  for (var i = 0; i < candidates.length; i++) {
+    var id = candidates[i]
+    if (id && id !== own && out.indexOf(id) === -1) out.push(id)
+  }
+  return out
+}
+
 function serverOrigin(value) {
   var m = /^(https?):\/\/([^\/?#]*)/i.exec(normalizeServer(value))
   if (!m) return ""
@@ -234,7 +250,8 @@ function credentialsBound(server, authServer) {
 
 function loopbackHost(host) {
   var h = String(host || "").replace(/:\d+$/, "")
-  return h === "localhost" || h === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)
+  var octet = "(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)"
+  return h === "localhost" || h === "[::1]" || new RegExp("^127\\." + octet + "\\." + octet + "\\." + octet + "$").test(h)
 }
 
 function plainHttp(server) {

@@ -29,6 +29,7 @@ Only the latest release on `main` receives fixes.
 | --- | --- | --- |
 | Subscribe stream | Configured server only | Always, while topics are set |
 | Publish | Configured server only | Compose box or `omarchy-shell pigeon publish` |
+| Read sync clear | Configured server only | Marking a message read, only when `syncRead` is on |
 | Open link, open attachment, `view` action | Any `http` or `https` URL from the message | Only on click or keypress |
 | Image preview | Attachment URL from the message, fetched by `curl` without credentials | When a message with an image attachment is expanded |
 | `http` action | Any `http` or `https` URL from the message | Only on click or keypress, and only when `allowHttpActions` is on |
