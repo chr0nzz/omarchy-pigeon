@@ -79,11 +79,12 @@ Token auth on a self-hosted server:
 
 ```bash
 omarchy bar set xyzlab.pigeon server https://ntfy.example.com
-omarchy bar set xyzlab.pigeon auth token
-omarchy bar set xyzlab.pigeon token tk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-omarchy bar set xyzlab.pigeon authServer https://ntfy.example.com
 omarchy bar set xyzlab.pigeon topics alerts,backups,home
 ```
+
+Then press `s` in the panel, pick Access token, paste the token, and press Enter.
+
+Enter tokens and passwords only in the settings editor, never with `omarchy bar set` or in the server URL. `omarchy bar set` takes the value as an argument, so it ends up in your shell history and in the process list. If you set one that way before, revoke the token or change the password on the server, then enter the new one in settings. Settings refuses a server URL with credentials in it and asks you to move them to Authentication, which keeps the inbox.
 
 Auth and topic errors (401, 403, 404) show in the panel header and retry once a minute.
 
@@ -143,7 +144,7 @@ omarchy-shell shell toggle xyzlab.pigeon '{}'
 
 | Command | Effect |
 | --- | --- |
-| `status` | JSON with state, unread and urgent counts, topics, hidden inboxes, last error, read sync error |
+| `status` | JSON with state, server without credentials, unread and urgent counts, topics, hidden inboxes, last error, read sync error |
 | `publish <topic> <title> <message>` | Publish through the configured server |
 | `mute <seconds>` | Mute toasts, `-1` mutes until `unmute` |
 | `reload` | Re-fetch the backfill window from the server |

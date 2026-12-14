@@ -17,7 +17,7 @@ Only the latest release on `main` receives fixes.
 | Data | Where | Notes |
 | --- | --- | --- |
 | Server URL, topics, auth mode | `~/.config/omarchy/shell.json` | Written by the settings editor and `omarchy bar set` |
-| Access token, username, password | `~/.config/omarchy/shell.json` | Stored in plain text, same as every other widget setting. Protect the file with your user permissions |
+| Access token, username, password | `~/.config/omarchy/shell.json` | Stored in plain text, same as every other widget setting. Protect the file with your user permissions. Enter them only in the settings editor |
 | Inbox, read state, cursors | `~/.local/state/omarchy/pigeon/state.json` | Full message bodies, plain text. Also holds up to 3 hidden inboxes of other servers or logins, an inbox saved by an older version until you restore or discard it, and messages of removed topics. `omarchy-shell pigeon forgetHidden` deletes them. Directory `0700`, file `0600`, also applied to an existing install at startup |
 | Image previews | `~/.cache/omarchy/pigeon/previews/` | Up to 16 downloaded attachments, emptied when Pigeon starts and when the server or login changes. Directories `0700`, files `0600` |
 | Clipboard | `wl-copy` | Only when you press `y` or click Copy |
@@ -54,6 +54,8 @@ Other local accounts can read process command lines with `ps` or `/proc/<pid>/cm
 | Copied message text | Environment, then `wl-copy` stdin. The variable is removed before `wl-copy` starts |
 | Toast headline and body | Environment, then `toast.py` stdin. The variable is removed before `python3` starts, and `toast.py` sends the D-Bus `Notify` call itself through Gio |
 | Toast dismissal | A random 16 character zero-width tag at the end of each toast headline. `omarchy-shell notifications dismiss` gets the tag, never the headline |
+
+The settings editor writes credentials to `shell.json` from inside the shell, so they never reach a command line. `omarchy bar set` takes its value as an argument, which lands in shell history and the process list, so never use it for `token` or `password`.
 
 If `python3` or `python-gobject` is missing, toasts fall back to `omarchy-notification-send` with only `New message` or `N new messages`.
 

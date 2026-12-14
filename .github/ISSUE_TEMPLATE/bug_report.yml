@@ -56,11 +56,11 @@ body:
     id: status
     attributes:
       label: Output of omarchy-shell pigeon status
-      description: Remove anything you do not want public
+      description: Replace your topic names, anyone who knows one can read and post to it. Never paste tokens, passwords or shell.json
       render: json
   - type: textarea
     id: logs
     attributes:
       label: Shell log
-      description: Output of quickshell log -i <instance> -t 100 around the time of the bug
+      description: Output of quickshell log -i <instance> -t 100 around the time of the bug. Replace your topic names and never paste tokens or passwords
       render: shell
