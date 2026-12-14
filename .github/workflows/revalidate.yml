@@ -16,13 +16,14 @@ jobs:
       PLUGIN_ID: xyzlab.pigeon
       PLUGIN_NAME: Pigeon
       MARKETPLACE: omacom/omarchy-plugin-marketplace
-      GH_TOKEN: ${{ secrets.MARKETPLACE_TOKEN }}
       HEAD_SHA: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Skip without a token
         id: token
+        env:
+          GH_TOKEN: ${{ secrets.MARKETPLACE_TOKEN }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "No MARKETPLACE_TOKEN secret, nothing to do."
@@ -34,6 +35,8 @@ jobs:
       - name: Find an open request that is not approved yet
         id: find
         if: steps.token.outputs.proceed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.MARKETPLACE_TOKEN }}
         run: |
           python3 - <<'PY'
           import json, os, subprocess
@@ -103,6 +106,7 @@ jobs:
               print("Already validated at this commit, nothing to do.")
           PY
         env:
+          GH_TOKEN: ${{ secrets.MARKETPLACE_TOKEN }}
           ISSUE_NUMBER: ${{ steps.find.outputs.number }}
 
       - name: Ask for validation of the current head
@@ -139,4 +143,5 @@ jobs:
           print("Edited issue #%s to revalidate at %s" % (number, head))
           PY
         env:
+          GH_TOKEN: ${{ secrets.MARKETPLACE_TOKEN }}
           ISSUE_NUMBER: ${{ steps.find.outputs.number }}
