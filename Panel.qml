@@ -428,7 +428,10 @@ Panel {
   function saveSettings() {
     var server = Model.normalizeServer(dServer)
     if (!server) return failSettings("Server URL is required")
-    if (Model.splitServer(server).credentials) return failSettings("Move the credentials from the server URL to Authentication")
+    var inUrl = Model.splitServer(server)
+    if (inUrl.user) return failSettings("Move the username and password from the server URL to Authentication")
+    if (inUrl.password) return failSettings("Move the token from the server URL to Access token")
+    if (inUrl.credentials) return failSettings("Remove the @ from the server URL")
     var topics = Model.parseTopics(dTopics)
     if (dTopics.trim() !== "" && topics.length === 0) return failSettings("Topic names may only use letters, digits, - and _")
     if (dAuth === "token" && dToken.trim() === "") return failSettings("Token auth needs an access token")

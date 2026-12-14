@@ -123,11 +123,6 @@ Item {
     var id = authIncomplete ? "" : Model.accountId(server, authMode, setting("token", ""), setting("username", ""))
     return id ? Qt.md5(id) : "incomplete"
   }
-  readonly property string previousAccountKey: {
-    if (!widgetEntry || authIncomplete) return ""
-    var id = Model.previousAccountId(server, authMode, setting("token", ""), setting("username", ""))
-    return id ? Qt.md5(id) : ""
-  }
   property string stateAccount: ""
   onAccountKeyChanged: if (stateLoaded) reconcileAccount()
 
@@ -141,19 +136,35 @@ Item {
     return Model.inboxSnapshot({ savedAt: Date.now(), cursorTime: cursorTime, cursors: cursors, tombstones: tombstones, messages: messages }, Model.LIMITS.storedMessages)
   }
 
+  function previousKeyNow() {
+    if (!widgetEntry || authIncomplete) return ""
+    var id = Model.previousAccountId(server, authMode, setting("token", ""), setting("username", ""))
+    return id ? Qt.md5(id) : ""
+  }
+
   function reconcileAccount() {
     if (!accountKey) return
-    if (previousAccountKey && stateAccount === previousAccountKey) {
+    var previous = previousKeyNow()
+    if (previous && stateAccount === previous) {
       stateAccount = accountKey
+      var dup = Model.stashTake(stash, accountKey)
+      if (dup.snapshot) {
+        stash = dup.stash
+        applySnapshot(dup.snapshot)
+        recount()
+      }
       scheduleSave()
     }
     if (accountKey === stateAccount) return
     var taken = Model.stashTake(stash, accountKey)
-    if (!taken.snapshot && previousAccountKey) taken = Model.stashTake(taken.stash, previousAccountKey)
-    stash = Model.isAccountKey(stateAccount) ? Model.stashPut(taken.stash, stateAccount, currentSnapshot(), stashLimit) : taken.stash
+    var old = previous ? Model.stashTake(taken.stash, previous) : { snapshot: null, stash: taken.stash }
+    stash = Model.isAccountKey(stateAccount) ? Model.stashPut(old.stash, stateAccount, currentSnapshot(), stashLimit) : old.stash
     stateAccount = accountKey
     resetInbox()
-    if (taken.snapshot && Model.isAccountKey(accountKey)) applySnapshot(taken.snapshot)
+    if (Model.isAccountKey(accountKey)) {
+      if (taken.snapshot) applySnapshot(taken.snapshot)
+      if (old.snapshot) applySnapshot(old.snapshot)
+    }
     recount()
     scheduleSave()
   }
