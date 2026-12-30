@@ -782,6 +782,7 @@ function parseStreamLine(line) {
   if (obj.event === "open") return { kind: "open", time: Number(obj.time || 0) }
   if (obj.event === "keepalive") return { kind: "keepalive" }
   if (obj.event === "message_clear") return { kind: "clear", topic: String(obj.topic || ""), sequenceId: String(obj.sequence_id || "") }
+  if (obj.event === "message_delete") return { kind: "delete", topic: String(obj.topic || ""), sequenceId: String(obj.sequence_id || "") }
   if (obj.error || obj.http) return { kind: "error", data: obj }
   return { kind: "other", data: obj }
 }

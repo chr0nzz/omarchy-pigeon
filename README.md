@@ -18,7 +18,7 @@ and an entry in a themed popup inbox.
 - Optional chime with each toast
 - IPC for scripts through `omarchy-shell`
 - Inbox and read state survive shell restarts, and each server and login keeps its own inbox
-- Optional read sync: marking messages read clears them on the ntfy server, so other ntfy clients show them read. Clears from other clients are always applied here
+- Optional read sync: marking messages read clears them on the ntfy server, so other ntfy clients show them read. Clears and deletes from other clients are always applied here
 
 ## Requirements
 

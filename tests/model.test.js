@@ -654,6 +654,11 @@ test("parseStreamLine classifies message_clear events", () => {
   assert.deepEqual(Model.parseStreamLine('{"event":"message_clear","topic":"alerts","sequence_id":"abc"}'), { kind: "clear", topic: "alerts", sequenceId: "abc" })
 })
 
+test("parseStreamLine classifies message_delete events", () => {
+  assert.deepEqual(Model.parseStreamLine('{"event":"message_delete","topic":"alerts","sequence_id":"abc"}'), { kind: "delete", topic: "alerts", sequenceId: "abc" })
+  assert.deepEqual(Model.parseStreamLine('{"event":"message_delete"}'), { kind: "delete", topic: "", sequenceId: "" })
+})
+
 test("clearUrl builds the ntfy clear path and rejects bad input", () => {
   assert.equal(Model.clearUrl("https://ntfy.example/", "alerts", "abc"), "https://ntfy.example/alerts/abc/clear")
   assert.equal(Model.clearUrl("https://ntfy.example", "alerts", "a b/c"), "")
