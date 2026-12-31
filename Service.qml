@@ -256,6 +256,7 @@ Item {
   property var streamCursors: ({})
   property double streamStartedAt: 0
   property double streamOpenTime: 0
+  property var streamDelivered: null
   property int lastHttpCode: 0
   property string lastHttpBody: ""
   property string lastStderr: ""
@@ -459,6 +460,7 @@ Item {
     streamCursors = snap
     streamStartedAt = Date.now() / 1000
     streamOpenTime = 0
+    streamDelivered = null
     var since = Model.sinceParam(fresh ? 0 : oldest, backfill)
     lastHttpCode = 0
     lastHttpBody = ""
@@ -581,6 +583,7 @@ Item {
     if (!id || tombstones[id] === true) return
     var topic = String(raw.topic || "")
     if (topics.indexOf(topic) === -1) return
+    streamDelivered = Model.noteDelivered(streamDelivered, id, raw.time)
     var cursor = Number(cursors[topic] || 0)
     var time = Number(raw.time || 0)
     var snap = Number(streamCursors[topic] || 0)
@@ -948,13 +951,15 @@ Item {
   function applyRemoteDelete(sequenceId, topic, time) {
     if (!sequenceId || topics.indexOf(topic) === -1) return
     var ids = []
+    var older = []
     var next = messages.filter(function(m) {
-      if (!Model.remoteDeleteMatches(m, sequenceId, topic, time)) return true
+      if (!Model.remoteDeleteMatches(m, sequenceId, topic, time, streamDelivered)) return true
       ids.push(m.id)
+      if (m.time !== time) older.push(m.id)
       return false
     })
     if (!ids.length) return
-    bury(ids)
+    bury(older)
     messages = next
     for (var i = 0; i < ids.length; i++) dismissToastFor(ids[i])
     recount()

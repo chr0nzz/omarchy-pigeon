@@ -742,11 +742,23 @@ function sequenceOf(msg) {
   return String((msg && (msg.sequenceId || msg.id)) || "")
 }
 
-function remoteDeleteMatches(message, sequenceId, topic, time) {
+function noteDelivered(delivered, id, time) {
+  var at = Number(time || 0)
+  if (delivered && at < delivered.time) return delivered
+  var current = delivered && delivered.time === at ? delivered : { time: at, count: 0, ids: {} }
+  if (current.count >= LIMITS.tombstones) return current
+  current.count++
+  current.ids[clip(id, LIMITS.name)] = true
+  return current
+}
+
+function remoteDeleteMatches(message, sequenceId, topic, time, delivered) {
   if (!message || message.topic !== topic) return false
   if (sequenceOf(message) !== String(sequenceId || "")) return false
   var deletedAt = Number(time || 0)
-  if (deletedAt > 0 && Number(message.time || 0) > deletedAt) return false
+  var sentAt = Number(message.time || 0)
+  if (deletedAt > 0 && sentAt > deletedAt) return false
+  if (deletedAt > 0 && sentAt === deletedAt) return !!delivered && delivered.time === deletedAt && delivered.ids[message.id] === true
   return true
 }
 

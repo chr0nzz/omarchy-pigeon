@@ -662,13 +662,36 @@ test("parseStreamLine classifies message_delete events", () => {
 test("remoteDeleteMatches keeps revived messages newer than the delete event", () => {
   const deleted = { id: "m1", topic: "alerts", sequenceId: "job", time: 100 }
   const revived = { id: "m2", topic: "alerts", sequenceId: "job", time: 105 }
-  assert.equal(Model.remoteDeleteMatches(deleted, "job", "alerts", 100), true)
-  assert.equal(Model.remoteDeleteMatches(revived, "job", "alerts", 100), false)
+  assert.equal(Model.remoteDeleteMatches(deleted, "job", "alerts", 103), true)
+  assert.equal(Model.remoteDeleteMatches(revived, "job", "alerts", 103), false)
   assert.equal(Model.remoteDeleteMatches(revived, "job", "alerts", 0), true)
   assert.equal(Model.remoteDeleteMatches(revived, "other", "alerts", 100), false)
   assert.equal(Model.remoteDeleteMatches(revived, "job", "other", 100), false)
-  const sameSecond = { id: "m3", topic: "alerts", sequenceId: "job", time: 100 }
-  assert.equal(Model.remoteDeleteMatches(sameSecond, "job", "alerts", 100), true)
+})
+
+test("remoteDeleteMatches removes a same second message only when it was delivered before the delete", () => {
+  const sent = { id: "m1", topic: "alerts", sequenceId: "job", time: 100 }
+  const revived = { id: "m2", topic: "alerts", sequenceId: "job", time: 100 }
+  const delivered = Model.noteDelivered(null, "m1", 100)
+  assert.equal(Model.remoteDeleteMatches(sent, "job", "alerts", 100, delivered), true)
+  assert.equal(Model.remoteDeleteMatches(revived, "job", "alerts", 100, delivered), false)
+  assert.equal(Model.remoteDeleteMatches(revived, "job", "alerts", 100, null), false)
+  assert.equal(Model.remoteDeleteMatches(sent, "job", "alerts", 100, Model.noteDelivered(null, "m1", 99)), false)
+})
+
+test("noteDelivered keeps the ids of the latest second only", () => {
+  const first = Model.noteDelivered(null, "m1", 100)
+  assert.deepEqual(first, { time: 100, count: 1, ids: { m1: true } })
+  const second = Model.noteDelivered(first, "m2", 100)
+  assert.deepEqual(second, { time: 100, count: 2, ids: { m1: true, m2: true } })
+  assert.deepEqual(Model.noteDelivered(second, "late", 94), { time: 100, count: 2, ids: { m1: true, m2: true } })
+  assert.deepEqual(Model.noteDelivered(second, "m3", 101), { time: 101, count: 1, ids: { m3: true } })
+})
+
+test("noteDelivered stops recording at the cap", () => {
+  let delivered = null
+  for (let i = 0; i < Model.LIMITS.tombstones + 50; i++) delivered = Model.noteDelivered(delivered, "m" + i, 100)
+  assert.equal(Object.keys(delivered.ids).length, Model.LIMITS.tombstones)
 })
 
 test("clearUrl builds the ntfy clear path and rejects bad input", () => {
