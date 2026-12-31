@@ -267,6 +267,7 @@ Item {
   property var heldCursors: ({})
   property var baselines: ({})
   property var streamDelivered: null
+  property var historyDelivered: null
   property int lastHttpCode: 0
   property string lastHttpBody: ""
   property string lastStderr: ""
@@ -471,6 +472,7 @@ Item {
     streamSettled = false
     heldCursors = ({})
     streamDelivered = null
+    historyDelivered = null
     var since = Model.replaySince(streamTopics, cursors, streamBackfill, streamStartedAt, streamReload)
     lastHttpCode = 0
     lastHttpBody = ""
@@ -612,7 +614,8 @@ Item {
     if (!id || tombstones[id] === true) return
     var topic = String(raw.topic || "")
     if (topics.indexOf(topic) === -1) return
-    streamDelivered = Model.noteDelivered(streamDelivered, id, raw.time)
+    if (raw.time < Math.floor(streamBase)) historyDelivered = Model.noteDelivered(historyDelivered, id, raw.time)
+    else streamDelivered = Model.noteDelivered(streamDelivered, id, raw.time)
     var cursor = Number(cursors[topic] || 0)
     var time = Number(raw.time || 0)
     var snap = Number(streamCursors[topic] || 0)
@@ -961,12 +964,16 @@ Item {
     onExited: function(exitCode) { root.finishClear(exitCode, parseInt(String(clearOut.text || "").trim(), 10) || 0, topic, epoch) }
   }
 
+  function deliveredAt(time) {
+    return time < Math.floor(streamBase) ? historyDelivered : streamDelivered
+  }
+
   function applyRemoteClear(sequenceId, topic, time) {
     if (!sequenceId || topics.indexOf(topic) === -1) return
     var changed = false
     var ids = []
     var next = messages.map(function(m) {
-      if (!m || !m.unread || !Model.remoteEventMatches(m, sequenceId, topic, time, streamDelivered)) return m
+      if (!m || !m.unread || !Model.remoteEventMatches(m, sequenceId, topic, time, deliveredAt(time))) return m
       changed = true
       ids.push(m.id)
       var copy = Util.cloneJson(m)
@@ -985,7 +992,7 @@ Item {
     var ids = []
     var older = []
     var next = messages.filter(function(m) {
-      if (!Model.remoteEventMatches(m, sequenceId, topic, time, streamDelivered)) return true
+      if (!Model.remoteEventMatches(m, sequenceId, topic, time, deliveredAt(time))) return true
       ids.push(m.id)
       if (m.time !== time) older.push(m.id)
       return false
