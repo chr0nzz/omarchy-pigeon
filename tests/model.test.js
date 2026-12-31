@@ -694,6 +694,13 @@ test("noteDelivered stops recording at the cap", () => {
   assert.equal(Object.keys(delivered.ids).length, Model.LIMITS.tombstones)
 })
 
+test("buryRemote never pushes out local deletions", () => {
+  assert.deepEqual(Object.keys(Model.buryRemote({ mine: true }, ["r1", "r2"], 3)), ["r1", "r2", "mine"])
+  assert.deepEqual(Object.keys(Model.buryRemote({ mine: true }, ["r1", "r2"], 2)), ["r1", "mine"])
+  assert.deepEqual(Model.buryRemote({ mine: true }, ["r1"], 1), { mine: true })
+  assert.deepEqual(Model.buryRemote({ mine: true }, [], 3), { mine: true })
+})
+
 test("clearUrl builds the ntfy clear path and rejects bad input", () => {
   assert.equal(Model.clearUrl("https://ntfy.example/", "alerts", "abc"), "https://ntfy.example/alerts/abc/clear")
   assert.equal(Model.clearUrl("https://ntfy.example", "alerts", "a b/c"), "")

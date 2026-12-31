@@ -762,6 +762,16 @@ function remoteDeleteMatches(message, sequenceId, topic, time, delivered) {
   return true
 }
 
+function buryRemote(tombstones, ids, cap) {
+  var keys = Object.keys(tombstones)
+  var room = Math.max(0, cap - keys.length)
+  if (!room || !ids.length) return tombstones
+  var next = {}
+  for (var i = 0; i < ids.length && i < room; i++) next[ids[i]] = true
+  for (var j = 0; j < keys.length; j++) next[keys[j]] = true
+  return next
+}
+
 function validSequenceId(value) {
   return /^[-_A-Za-z0-9]{1,64}$/.test(String(value || ""))
 }

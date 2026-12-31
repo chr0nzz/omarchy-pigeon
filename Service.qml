@@ -959,7 +959,7 @@ Item {
       return false
     })
     if (!ids.length) return
-    bury(older)
+    tombstones = Model.buryRemote(tombstones, older, Model.LIMITS.tombstones)
     messages = next
     for (var i = 0; i < ids.length; i++) dismissToastFor(ids[i])
     recount()
