@@ -565,7 +565,7 @@ Item {
       lastError = "Dropped an oversized message"
       break
     case "clear":
-      applyRemoteClear(parsed.sequenceId, parsed.topic)
+      applyRemoteClear(parsed.sequenceId, parsed.topic, parsed.time)
       break
     case "delete":
       applyRemoteDelete(parsed.sequenceId, parsed.topic, parsed.time)
@@ -930,11 +930,12 @@ Item {
     onExited: function(exitCode) { root.finishClear(exitCode, parseInt(String(clearOut.text || "").trim(), 10) || 0, topic, epoch) }
   }
 
-  function applyRemoteClear(sequenceId, topic) {
+  function applyRemoteClear(sequenceId, topic, time) {
+    if (!sequenceId || topics.indexOf(topic) === -1) return
     var changed = false
     var ids = []
     var next = messages.map(function(m) {
-      if (!m || !m.unread || m.topic !== topic || topics.indexOf(topic) === -1 || Model.sequenceOf(m) !== sequenceId) return m
+      if (!m || !m.unread || !Model.remoteEventMatches(m, sequenceId, topic, time, streamDelivered)) return m
       changed = true
       ids.push(m.id)
       var copy = Util.cloneJson(m)
@@ -953,7 +954,7 @@ Item {
     var ids = []
     var older = []
     var next = messages.filter(function(m) {
-      if (!Model.remoteDeleteMatches(m, sequenceId, topic, time, streamDelivered)) return true
+      if (!Model.remoteEventMatches(m, sequenceId, topic, time, streamDelivered)) return true
       ids.push(m.id)
       if (m.time !== time) older.push(m.id)
       return false

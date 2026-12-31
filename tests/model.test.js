@@ -651,7 +651,8 @@ test("httpMethod accepts letters only and falls back to POST", () => {
 })
 
 test("parseStreamLine classifies message_clear events", () => {
-  assert.deepEqual(Model.parseStreamLine('{"event":"message_clear","topic":"alerts","sequence_id":"abc"}'), { kind: "clear", topic: "alerts", sequenceId: "abc" })
+  assert.deepEqual(Model.parseStreamLine('{"event":"message_clear","topic":"alerts","sequence_id":"abc","time":1764072000}'), { kind: "clear", topic: "alerts", sequenceId: "abc", time: 1764072000 })
+  assert.deepEqual(Model.parseStreamLine('{"event":"message_clear"}'), { kind: "clear", topic: "", sequenceId: "", time: 0 })
 })
 
 test("parseStreamLine classifies message_delete events", () => {
@@ -659,24 +660,24 @@ test("parseStreamLine classifies message_delete events", () => {
   assert.deepEqual(Model.parseStreamLine('{"event":"message_delete"}'), { kind: "delete", topic: "", sequenceId: "", time: 0 })
 })
 
-test("remoteDeleteMatches keeps revived messages newer than the delete event", () => {
+test("remoteEventMatches keeps revived messages newer than the delete event", () => {
   const deleted = { id: "m1", topic: "alerts", sequenceId: "job", time: 100 }
   const revived = { id: "m2", topic: "alerts", sequenceId: "job", time: 105 }
-  assert.equal(Model.remoteDeleteMatches(deleted, "job", "alerts", 103), true)
-  assert.equal(Model.remoteDeleteMatches(revived, "job", "alerts", 103), false)
-  assert.equal(Model.remoteDeleteMatches(revived, "job", "alerts", 0), true)
-  assert.equal(Model.remoteDeleteMatches(revived, "other", "alerts", 100), false)
-  assert.equal(Model.remoteDeleteMatches(revived, "job", "other", 100), false)
+  assert.equal(Model.remoteEventMatches(deleted, "job", "alerts", 103), true)
+  assert.equal(Model.remoteEventMatches(revived, "job", "alerts", 103), false)
+  assert.equal(Model.remoteEventMatches(revived, "job", "alerts", 0), true)
+  assert.equal(Model.remoteEventMatches(revived, "other", "alerts", 100), false)
+  assert.equal(Model.remoteEventMatches(revived, "job", "other", 100), false)
 })
 
-test("remoteDeleteMatches removes a same second message only when it was delivered before the delete", () => {
+test("remoteEventMatches removes a same second message only when it was delivered before the delete", () => {
   const sent = { id: "m1", topic: "alerts", sequenceId: "job", time: 100 }
   const revived = { id: "m2", topic: "alerts", sequenceId: "job", time: 100 }
   const delivered = Model.noteDelivered(null, "m1", 100)
-  assert.equal(Model.remoteDeleteMatches(sent, "job", "alerts", 100, delivered), true)
-  assert.equal(Model.remoteDeleteMatches(revived, "job", "alerts", 100, delivered), false)
-  assert.equal(Model.remoteDeleteMatches(revived, "job", "alerts", 100, null), false)
-  assert.equal(Model.remoteDeleteMatches(sent, "job", "alerts", 100, Model.noteDelivered(null, "m1", 99)), false)
+  assert.equal(Model.remoteEventMatches(sent, "job", "alerts", 100, delivered), true)
+  assert.equal(Model.remoteEventMatches(revived, "job", "alerts", 100, delivered), false)
+  assert.equal(Model.remoteEventMatches(revived, "job", "alerts", 100, null), false)
+  assert.equal(Model.remoteEventMatches(sent, "job", "alerts", 100, Model.noteDelivered(null, "m1", 99)), false)
 })
 
 test("noteDelivered keeps the ids of the latest second only", () => {

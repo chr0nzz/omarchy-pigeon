@@ -752,13 +752,13 @@ function noteDelivered(delivered, id, time) {
   return current
 }
 
-function remoteDeleteMatches(message, sequenceId, topic, time, delivered) {
+function remoteEventMatches(message, sequenceId, topic, time, delivered) {
   if (!message || message.topic !== topic) return false
   if (sequenceOf(message) !== String(sequenceId || "")) return false
-  var deletedAt = Number(time || 0)
+  var eventAt = Number(time || 0)
   var sentAt = Number(message.time || 0)
-  if (deletedAt > 0 && sentAt > deletedAt) return false
-  if (deletedAt > 0 && sentAt === deletedAt) return !!delivered && delivered.time === deletedAt && delivered.ids[message.id] === true
+  if (eventAt > 0 && sentAt > eventAt) return false
+  if (eventAt > 0 && sentAt === eventAt) return !!delivered && delivered.time === eventAt && delivered.ids[message.id] === true
   return true
 }
 
@@ -811,7 +811,7 @@ function parseStreamLine(line) {
   if (obj.event === "message") return { kind: "message", data: obj }
   if (obj.event === "open") return { kind: "open", time: Number(obj.time || 0) }
   if (obj.event === "keepalive") return { kind: "keepalive" }
-  if (obj.event === "message_clear") return { kind: "clear", topic: String(obj.topic || ""), sequenceId: String(obj.sequence_id || "") }
+  if (obj.event === "message_clear") return { kind: "clear", topic: String(obj.topic || ""), sequenceId: String(obj.sequence_id || ""), time: Number(obj.time || 0) }
   if (obj.event === "message_delete") return { kind: "delete", topic: String(obj.topic || ""), sequenceId: String(obj.sequence_id || ""), time: Number(obj.time || 0) }
   if (obj.error || obj.http) return { kind: "error", data: obj }
   return { kind: "other", data: obj }
