@@ -566,7 +566,7 @@ Item {
       applyRemoteClear(parsed.sequenceId, parsed.topic)
       break
     case "delete":
-      applyRemoteDelete(parsed.sequenceId, parsed.topic)
+      applyRemoteDelete(parsed.sequenceId, parsed.topic, parsed.time)
       break
     case "exit":
       if (parsed.http) lastHttpCode = parsed.http
@@ -945,11 +945,11 @@ Item {
     scheduleSave()
   }
 
-  function applyRemoteDelete(sequenceId, topic) {
+  function applyRemoteDelete(sequenceId, topic, time) {
     if (!sequenceId || topics.indexOf(topic) === -1) return
     var ids = []
     var next = messages.filter(function(m) {
-      if (!m || m.topic !== topic || Model.sequenceOf(m) !== sequenceId) return true
+      if (!Model.remoteDeleteMatches(m, sequenceId, topic, time)) return true
       ids.push(m.id)
       return false
     })

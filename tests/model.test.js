@@ -655,8 +655,20 @@ test("parseStreamLine classifies message_clear events", () => {
 })
 
 test("parseStreamLine classifies message_delete events", () => {
-  assert.deepEqual(Model.parseStreamLine('{"event":"message_delete","topic":"alerts","sequence_id":"abc"}'), { kind: "delete", topic: "alerts", sequenceId: "abc" })
-  assert.deepEqual(Model.parseStreamLine('{"event":"message_delete"}'), { kind: "delete", topic: "", sequenceId: "" })
+  assert.deepEqual(Model.parseStreamLine('{"event":"message_delete","topic":"alerts","sequence_id":"abc","time":1764072000}'), { kind: "delete", topic: "alerts", sequenceId: "abc", time: 1764072000 })
+  assert.deepEqual(Model.parseStreamLine('{"event":"message_delete"}'), { kind: "delete", topic: "", sequenceId: "", time: 0 })
+})
+
+test("remoteDeleteMatches keeps revived messages newer than the delete event", () => {
+  const deleted = { id: "m1", topic: "alerts", sequenceId: "job", time: 100 }
+  const revived = { id: "m2", topic: "alerts", sequenceId: "job", time: 105 }
+  assert.equal(Model.remoteDeleteMatches(deleted, "job", "alerts", 100), true)
+  assert.equal(Model.remoteDeleteMatches(revived, "job", "alerts", 100), false)
+  assert.equal(Model.remoteDeleteMatches(revived, "job", "alerts", 0), true)
+  assert.equal(Model.remoteDeleteMatches(revived, "other", "alerts", 100), false)
+  assert.equal(Model.remoteDeleteMatches(revived, "job", "other", 100), false)
+  const sameSecond = { id: "m3", topic: "alerts", sequenceId: "job", time: 100 }
+  assert.equal(Model.remoteDeleteMatches(sameSecond, "job", "alerts", 100), true)
 })
 
 test("clearUrl builds the ntfy clear path and rejects bad input", () => {
