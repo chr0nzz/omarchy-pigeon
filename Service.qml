@@ -101,6 +101,9 @@ Item {
       var next = {}
       for (var k in cursors) if (removed.indexOf(k) === -1) next[k] = cursors[k]
       cursors = next
+      var kept = {}
+      for (var b in baselines) if (removed.indexOf(b) === -1) kept[b] = baselines[b]
+      baselines = kept
       var hidden = {}
       for (var h in stash) hidden[h] = Model.filterCursors(stash[h], removed, false)
       stash = hidden
@@ -184,6 +187,7 @@ Item {
     dropPreviews()
     messages = []
     cursors = ({})
+    baselines = ({})
     cursorTime = 0
     tombstones = ({})
     actionStates = ({})
@@ -255,7 +259,13 @@ Item {
   property bool forceBackfill: false
   property var streamCursors: ({})
   property double streamStartedAt: 0
-  property double streamOpenTime: 0
+  property double streamBase: 0
+  property var streamTopics: []
+  property string streamBackfill: ""
+  property bool streamReload: false
+  property bool streamSettled: false
+  property var heldCursors: ({})
+  property var baselines: ({})
   property var streamDelivered: null
   property int lastHttpCode: 0
   property string lastHttpBody: ""
@@ -350,6 +360,7 @@ Item {
         messages = own ? own.messages : []
         cursorTime = own ? own.cursorTime : 0
         cursors = Model.validCursors(parsed.cursors)
+        baselines = Model.validCursors(parsed.baselines)
         tombstones = own ? own.tombstones : ({})
       } else {
         if (!legacyInbox) legacyInbox = Model.inboxSnapshot(parsed, Model.LIMITS.storedMessages)
@@ -391,6 +402,7 @@ Item {
       account: stateAccount,
       cursorTime: cursorTime,
       cursors: cursors,
+      baselines: baselines,
       subscribedTopics: subscribedTopics,
       tombstones: tombstones,
       muteUntil: muteUntil,
@@ -447,27 +459,25 @@ Item {
       status = "unconfigured"
       return
     }
-    var oldest = 0
-    var fresh = forceBackfill
-    for (var i = 0; i < topics.length; i++) {
-      var c = Number(cursors[topics[i]] || 0)
-      if (!(c > 0)) { fresh = true; break }
-      if (oldest === 0 || c < oldest) oldest = c
-    }
+    streamReload = forceBackfill || (streamBackfill !== "" && streamBackfill !== backfill)
     forceBackfill = false
+    streamTopics = topics.slice()
+    streamBackfill = backfill
     var snap = {}
     for (var t in cursors) snap[t] = cursors[t]
     streamCursors = snap
     streamStartedAt = Date.now() / 1000
-    streamOpenTime = 0
+    streamBase = 0
+    streamSettled = false
+    heldCursors = ({})
     streamDelivered = null
-    var since = Model.sinceParam(fresh ? 0 : oldest, backfill)
+    var since = Model.replaySince(streamTopics, cursors, streamBackfill, streamStartedAt, streamReload)
     lastHttpCode = 0
     lastHttpBody = ""
     lastStderr = ""
     status = reconnectAttempts > 0 ? "reconnecting" : "connecting"
     streamProc.account = accountKey
-    streamProc.streamUrl = Model.subscribeUrl(server, topics, since)
+    streamProc.streamUrl = Model.subscribeUrl(server, streamTopics, since)
     streamProc.running = true
     watchdog.restart()
   }
@@ -547,12 +557,22 @@ Item {
     var parsed = Model.parseStreamLine(line)
     switch (parsed.kind) {
     case "open":
-      streamOpenTime = parsed.time > 0 ? parsed.time : 0
+      streamBase = Model.streamBase(parsed.time, streamStartedAt, Date.now() / 1000)
+      cursors = Model.lowerCursors(cursors, parsed.time, streamBase)
+      streamCursors = Model.lowerCursors(streamCursors, parsed.time, streamBase)
+      if (parsed.time > 0) baselines = Model.addBaselines(baselines, streamTopics, cursors, streamBase)
+      if (Model.backfillStart(streamBackfill, 1) === 1) settleTopics({})
+      scheduleSave()
       status = "connected"
       lastError = ""
       backoffMs = 2000
       reconnectAttempts = 0
       connectedSince = Date.now()
+      break
+    case "keepalive":
+      streamSettled = true
+      settleTopics(heldCursors)
+      heldCursors = ({})
       break
     case "message":
       ingest(parsed.data)
@@ -578,6 +598,14 @@ Item {
     }
   }
 
+  function settleTopics(held) {
+    var next = Model.settleCursors(cursors, baselines, held, streamTopics.filter(function(t) { return topics.indexOf(t) !== -1 }))
+    if (next === cursors && !Object.keys(baselines).length) return
+    cursors = next
+    baselines = ({})
+    scheduleSave()
+  }
+
   function ingest(raw) {
     var id = String(raw.id || "")
     if (!id || tombstones[id] === true) return
@@ -587,12 +615,14 @@ Item {
     var cursor = Number(cursors[topic] || 0)
     var time = Number(raw.time || 0)
     var snap = Number(streamCursors[topic] || 0)
-    var baseline = streamOpenTime > 0 ? streamOpenTime : streamStartedAt
-    var isNew = snap > 0 ? time > snap : time > baseline - 5
+    if (!streamSettled && Model.beforeReplay(time, snap, streamBackfill, streamBase, streamReload)) return
+    var isNew = Model.arrivedNew(time, snap, Number(baselines[topic] || 0), streamBase)
     var own = isOwnMessage(raw)
     var msg = Model.normalizeMessage(raw, isNew && !own)
     if (!msg) return
-    if (time > cursor) {
+    if (!streamSettled && time >= Math.floor(streamBase)) {
+      if (time > Number(heldCursors[topic] || 0)) heldCursors[topic] = time
+    } else if (time > cursor) {
       var next = {}
       for (var k in cursors) next[k] = cursors[k]
       next[topic] = time

@@ -497,6 +497,85 @@ function spanSeconds(value) {
   return total
 }
 
+function backfillStart(backfill, now) {
+  var b = String(backfill || "").trim()
+  if (b === "none" || b === "0") return now
+  var span = spanSeconds(b)
+  return span > 0 ? Math.max(0, now - span) : 0
+}
+
+function replayStart(cursor, backfill, now, reload) {
+  var c = Number(cursor || 0)
+  var start = backfillStart(backfill, now)
+  if (!(c > 0)) return start
+  return reload ? Math.min(c, start) : c
+}
+
+function replaySince(topics, cursors, backfill, now, reload) {
+  var known = false
+  var oldest = Infinity
+  for (var i = 0; i < topics.length; i++) {
+    var c = Number(cursors[topics[i]] || 0)
+    if (c > 0) known = true
+    oldest = Math.min(oldest, replayStart(c, backfill, now - 86400, reload))
+  }
+  if (!known) return sinceParam(0, backfill)
+  return oldest > 0 ? sinceParam(oldest, backfill) : "all"
+}
+
+function beforeReplay(time, cursor, backfill, base, reload) {
+  if (!(time > 0)) return false
+  return time < Math.min(replayStart(cursor, backfill, base, reload), base) - 60
+}
+
+function streamBase(openTime, startedAt, now) {
+  if (!(openTime > 0)) return startedAt
+  return openTime - Math.min(120, Math.max(0, now - startedAt))
+}
+
+function arrivedNew(time, cursor, baseline, base) {
+  if (baseline > 0) return time > Math.max(cursor, baseline - 5)
+  return cursor > 0 ? time > cursor : time > base - 5
+}
+
+function addBaselines(baselines, topics, cursors, base) {
+  var next = {}
+  for (var k in baselines) next[k] = baselines[k]
+  for (var i = 0; i < topics.length; i++) {
+    var t = topics[i]
+    if (!(Number(cursors[t]) > 0) && !(next[t] > 0)) next[t] = base
+  }
+  return next
+}
+
+function settleCursors(cursors, baselines, held, topics) {
+  var next = {}
+  var changed = false
+  for (var k in cursors) next[k] = cursors[k]
+  for (var i = 0; i < topics.length; i++) {
+    var t = topics[i]
+    var c = Number(next[t] || 0)
+    var settled = Math.max(c, Number(held[t] || 0))
+    if (!(settled > 0) && baselines[t] > 0) settled = Math.floor(baselines[t])
+    if (settled === c) continue
+    next[t] = settled
+    changed = true
+  }
+  return changed ? next : cursors
+}
+
+function lowerCursors(cursors, openTime, base) {
+  if (!(openTime > 0)) return cursors
+  var next = {}
+  var changed = false
+  for (var k in cursors) {
+    var ahead = Number(cursors[k]) > openTime
+    next[k] = ahead ? Math.max(1, Math.floor(base)) : cursors[k]
+    if (ahead) changed = true
+  }
+  return changed ? next : cursors
+}
+
 function subscribeUrl(server, topics, since) {
   var url = server + "/" + topics.join(",") + "/json"
   if (since) url += "?since=" + encodeURIComponent(since)

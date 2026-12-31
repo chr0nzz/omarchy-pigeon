@@ -280,6 +280,76 @@ test("sinceParam prefers the cursor and falls back to the backfill window", () =
   assert.equal(Model.sinceParam(0, "latest"), "latest")
 })
 
+test("replaySince resumes from the oldest cursor even when a topic has none", () => {
+  const now = 1000000
+  assert.equal(Model.replaySince(["a", "b"], { a: 500000, b: 400000 }, "all", now, false), "400000")
+  assert.equal(Model.replaySince(["a", "b"], { a: 500000 }, "none", now, false), "500000")
+  assert.equal(Model.replaySince(["a", "b"], { a: 500000 }, "12h", now, false), "500000")
+  assert.equal(Model.replaySince(["a", "b"], { a: 999000 }, "12h", now, false), "870400")
+  assert.equal(Model.replaySince(["a", "b"], { a: 500000 }, "all", now, false), "all")
+  assert.equal(Model.replaySince(["a", "b"], {}, "12h", now, false), "12h")
+  assert.equal(Model.replaySince(["a", "b"], {}, "none", now, false), "")
+})
+
+test("replaySince on reload never starts after the oldest cursor", () => {
+  const now = 1000000
+  assert.equal(Model.replaySince(["a"], { a: 500000 }, "none", now, true), "500000")
+  assert.equal(Model.replaySince(["a"], { a: 500000 }, "12h", now, true), "500000")
+  assert.equal(Model.replaySince(["a"], { a: 999000 }, "12h", now, true), "870400")
+  assert.equal(Model.replaySince(["a"], { a: 500000 }, "all", now, true), "all")
+})
+
+test("beforeReplay keeps each topic to its own starting point", () => {
+  const base = 1000000
+  assert.equal(Model.beforeReplay(900000, 0, "none", base, false), true)
+  assert.equal(Model.beforeReplay(base + 1, 0, "none", base, false), false)
+  assert.equal(Model.beforeReplay(base - 50000, 0, "12h", base, false), true)
+  assert.equal(Model.beforeReplay(base - 40000, 0, "12h", base, false), false)
+  assert.equal(Model.beforeReplay(100, 0, "all", base, false), false)
+  assert.equal(Model.beforeReplay(400000, 500000, "none", base, false), true)
+  assert.equal(Model.beforeReplay(499990, 500000, "none", base, false), false)
+  assert.equal(Model.beforeReplay(400000, 500000, "all", base, true), false)
+  assert.equal(Model.beforeReplay(base + 1, base + 7200, "all", base, false), false)
+  assert.equal(Model.beforeReplay(0, 500000, "none", base, false), false)
+})
+
+test("streamBase is the server time when the connection started", () => {
+  assert.equal(Model.streamBase(5010, 1000, 1010), 5000)
+  assert.equal(Model.streamBase(5000, 1000, 990), 5000)
+  assert.equal(Model.streamBase(5000, 1000, 30000), 4880)
+  assert.equal(Model.streamBase(0, 1000, 1010), 1000)
+})
+
+test("arrivedNew uses the first connection time of a topic that has no cursor yet", () => {
+  assert.equal(Model.arrivedNew(1500, 0, 1000, 2000), true)
+  assert.equal(Model.arrivedNew(900, 0, 1000, 2000), false)
+  assert.equal(Model.arrivedNew(900, 500, 1000, 2000), false)
+  assert.equal(Model.arrivedNew(1500, 0, 0, 2000), false)
+  assert.equal(Model.arrivedNew(1500, 1400, 0, 2000), true)
+})
+
+test("addBaselines and settleCursors give a quiet topic a cursor once", () => {
+  const first = Model.addBaselines({}, ["a", "b"], { a: 500 }, 1000.7)
+  assert.deepEqual(first, { b: 1000.7 })
+  assert.deepEqual(Model.addBaselines(first, ["a", "b"], { a: 500 }, 2000), { b: 1000.7 })
+  assert.deepEqual(Model.settleCursors({ a: 500 }, first, {}, ["a", "b"]), { a: 500, b: 1000 })
+  assert.deepEqual(Model.settleCursors({ a: 500, b: 1200 }, first, {}, ["a", "b"]), { a: 500, b: 1200 })
+  assert.deepEqual(Model.settleCursors({ a: 500 }, first, {}, ["a"]), { a: 500 })
+})
+
+test("settleCursors applies held live messages once the replay is done", () => {
+  const cursors = { a: 500, b: 900 }
+  assert.deepEqual(Model.settleCursors(cursors, {}, { a: 800, b: 700, gone: 950 }, ["a", "b"]), { a: 800, b: 900 })
+  assert.equal(Model.settleCursors(cursors, {}, {}, ["a", "b"]), cursors)
+})
+
+test("lowerCursors pulls back cursors from a server clock that ran ahead", () => {
+  const cursors = { a: 5000, b: 900 }
+  assert.deepEqual(Model.lowerCursors(cursors, 1000, 998.5), { a: 998, b: 900 })
+  assert.equal(Model.lowerCursors(cursors, 6000, 5999), cursors)
+  assert.equal(Model.lowerCursors(cursors, 0, 0), cursors)
+})
+
 test("subscribeUrl joins topics and encodes since", () => {
   assert.equal(Model.subscribeUrl("https://ntfy.sh", ["a", "b"], "12h"), "https://ntfy.sh/a,b/json?since=12h")
   assert.equal(Model.subscribeUrl("https://ntfy.sh", ["a"], ""), "https://ntfy.sh/a/json")
