@@ -483,7 +483,18 @@ function sinceParam(cursorTime, backfill) {
   var b = String(backfill || "").trim()
   if (!b) return "all"
   if (b === "none" || b === "0") return ""
+  if (/[dw]/i.test(b) && spanSeconds(b) > 0) return Math.round(spanSeconds(b)) + "s"
   return b
+}
+
+function spanSeconds(value) {
+  var s = String(value || "").trim().toLowerCase()
+  if (!/^(\d+(\.\d+)?[smhdw])+$/.test(s)) return 0
+  var units = { s: 1, m: 60, h: 3600, d: 86400, w: 604800 }
+  var parts = s.match(/\d+(\.\d+)?[smhdw]/g)
+  var total = 0
+  for (var i = 0; i < parts.length; i++) total += Number(parts[i].slice(0, -1)) * units[parts[i].slice(-1)]
+  return total
 }
 
 function subscribeUrl(server, topics, since) {

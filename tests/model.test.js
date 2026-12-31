@@ -275,7 +275,9 @@ test("sinceParam prefers the cursor and falls back to the backfill window", () =
   assert.equal(Model.sinceParam(0, undefined), "all")
   assert.equal(Model.sinceParam(0, "none"), "")
   assert.equal(Model.sinceParam(0, "0"), "")
-  assert.equal(Model.sinceParam("bad", "3d"), "3d")
+  assert.equal(Model.sinceParam("bad", "3d"), "259200s")
+  assert.equal(Model.sinceParam(0, "1w2d"), "777600s")
+  assert.equal(Model.sinceParam(0, "latest"), "latest")
 })
 
 test("subscribeUrl joins topics and encodes since", () => {
