@@ -561,7 +561,7 @@ Item {
       cursors = Model.lowerCursors(cursors, parsed.time, streamBase)
       streamCursors = Model.lowerCursors(streamCursors, parsed.time, streamBase)
       if (parsed.time > 0) baselines = Model.addBaselines(baselines, streamTopics, cursors, streamBase)
-      if (Model.backfillStart(streamBackfill, 1) === 1) settleTopics({})
+      if (Model.backfillStart(streamBackfill, 1) === 1) settleTopics({}, 0)
       scheduleSave()
       status = "connected"
       lastError = ""
@@ -571,7 +571,7 @@ Item {
       break
     case "keepalive":
       streamSettled = true
-      settleTopics(heldCursors)
+      settleTopics(heldCursors, parsed.time)
       heldCursors = ({})
       break
     case "message":
@@ -598,8 +598,9 @@ Item {
     }
   }
 
-  function settleTopics(held) {
-    var next = Model.settleCursors(cursors, baselines, held, streamTopics.filter(function(t) { return topics.indexOf(t) !== -1 }))
+  function settleTopics(held, time) {
+    var active = streamTopics.filter(function(t) { return topics.indexOf(t) !== -1 })
+    var next = Model.advanceCursors(Model.settleCursors(cursors, baselines, held, active), active, time)
     if (next === cursors && !Object.keys(baselines).length) return
     cursors = next
     baselines = ({})

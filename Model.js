@@ -564,6 +564,20 @@ function settleCursors(cursors, baselines, held, topics) {
   return changed ? next : cursors
 }
 
+function advanceCursors(cursors, topics, time) {
+  var target = Math.floor(Number(time || 0)) - 600
+  var next = {}
+  var changed = false
+  for (var k in cursors) next[k] = cursors[k]
+  for (var i = 0; i < topics.length; i++) {
+    var c = Number(next[topics[i]] || 0)
+    if (!(c > 0) || target - c < 3000) continue
+    next[topics[i]] = target
+    changed = true
+  }
+  return changed ? next : cursors
+}
+
 function lowerCursors(cursors, openTime, base) {
   if (!(openTime > 0)) return cursors
   var next = {}
@@ -900,7 +914,7 @@ function parseStreamLine(line) {
   if (obj.event === "pigeon_overflow") return { kind: "overflow", fatal: obj.fatal === true }
   if (obj.event === "message") return { kind: "message", data: obj }
   if (obj.event === "open") return { kind: "open", time: Number(obj.time || 0) }
-  if (obj.event === "keepalive") return { kind: "keepalive" }
+  if (obj.event === "keepalive") return { kind: "keepalive", time: Number(obj.time || 0) }
   if (obj.event === "message_clear") return { kind: "clear", topic: String(obj.topic || ""), sequenceId: String(obj.sequence_id || ""), time: Number(obj.time || 0) }
   if (obj.event === "message_delete") return { kind: "delete", topic: String(obj.topic || ""), sequenceId: String(obj.sequence_id || ""), time: Number(obj.time || 0) }
   if (obj.error || obj.http) return { kind: "error", data: obj }

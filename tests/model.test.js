@@ -343,6 +343,13 @@ test("settleCursors applies held live messages once the replay is done", () => {
   assert.equal(Model.settleCursors(cursors, {}, {}, ["a", "b"]), cursors)
 })
 
+test("advanceCursors moves quiet topics forward about once an hour", () => {
+  const cursors = { a: 1000, b: 99000, off: 1000 }
+  assert.deepEqual(Model.advanceCursors(cursors, ["a", "b", "fresh"], 100000), { a: 99400, b: 99000, off: 1000 })
+  assert.equal(Model.advanceCursors(cursors, ["b"], 100000), cursors)
+  assert.equal(Model.advanceCursors(cursors, ["a"], 0), cursors)
+})
+
 test("lowerCursors pulls back cursors from a server clock that ran ahead", () => {
   const cursors = { a: 5000, b: 900 }
   assert.deepEqual(Model.lowerCursors(cursors, 1000, 998.5), { a: 998, b: 900 })
@@ -597,7 +604,8 @@ test("parseStreamLine classifies ntfy stream lines", () => {
   assert.deepEqual(Model.parseStreamLine("null"), { kind: "invalid", raw: "null" })
   assert.deepEqual(Model.parseStreamLine('{"event":"open"}'), { kind: "open", time: 0 })
   assert.deepEqual(Model.parseStreamLine('{"event":"open","time":1764072000}'), { kind: "open", time: 1764072000 })
-  assert.deepEqual(Model.parseStreamLine('{"event":"keepalive"}'), { kind: "keepalive" })
+  assert.deepEqual(Model.parseStreamLine('{"event":"keepalive"}'), { kind: "keepalive", time: 0 })
+  assert.deepEqual(Model.parseStreamLine('{"event":"keepalive","time":1764072000}'), { kind: "keepalive", time: 1764072000 })
   assert.deepEqual(Model.parseStreamLine('{"event":"pigeon_exit","http":"401"}'), { kind: "exit", http: 401 })
   assert.deepEqual(Model.parseStreamLine('{"event":"pigeon_exit"}'), { kind: "exit", http: 0 })
   const message = Model.parseStreamLine('{"event":"message","id":"a"}')
