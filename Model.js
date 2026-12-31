@@ -504,28 +504,30 @@ function backfillStart(backfill, now) {
   return span > 0 ? Math.max(0, now - span) : 0
 }
 
-function replayStart(cursor, backfill, now, reload) {
+function replayStart(cursor, baseline, backfill, now, reload) {
   var c = Number(cursor || 0)
   var start = backfillStart(backfill, now)
-  if (!(c > 0)) return start
+  if (!(c > 0)) return baseline > 0 ? Math.min(baseline, start) : start
   return reload ? Math.min(c, start) : c
 }
 
-function replaySince(topics, cursors, backfill, now, reload) {
+function replaySince(topics, cursors, baselines, backfill, now, reload) {
   var known = false
   var oldest = Infinity
   for (var i = 0; i < topics.length; i++) {
     var c = Number(cursors[topics[i]] || 0)
-    if (c > 0) known = true
-    oldest = Math.min(oldest, replayStart(c, backfill, now - 86400, reload))
+    var b = Number(baselines[topics[i]] || 0)
+    if (c > 0 || b > 0) known = true
+    oldest = Math.min(oldest, replayStart(c, b, backfill, now - 86400, reload))
   }
-  if (!known) return sinceParam(0, backfill)
+  if (!known && sinceParam(0, backfill)) return sinceParam(0, backfill)
   return oldest > 0 ? sinceParam(oldest, backfill) : "all"
 }
 
-function beforeReplay(time, cursor, backfill, base, reload) {
+function beforeReplay(time, cursor, baseline, backfill, base, reload) {
   if (!(time > 0)) return false
-  return time < Math.min(replayStart(cursor, backfill, base, reload), base) - 60
+  var slack = cursor > 0 ? 60 : 5
+  return time < Math.min(replayStart(cursor, baseline, backfill, base, reload), base) - slack
 }
 
 function streamBase(openTime, startedAt, now) {

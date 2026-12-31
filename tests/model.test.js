@@ -282,35 +282,44 @@ test("sinceParam prefers the cursor and falls back to the backfill window", () =
 
 test("replaySince resumes from the oldest cursor even when a topic has none", () => {
   const now = 1000000
-  assert.equal(Model.replaySince(["a", "b"], { a: 500000, b: 400000 }, "all", now, false), "400000")
-  assert.equal(Model.replaySince(["a", "b"], { a: 500000 }, "none", now, false), "500000")
-  assert.equal(Model.replaySince(["a", "b"], { a: 500000 }, "12h", now, false), "500000")
-  assert.equal(Model.replaySince(["a", "b"], { a: 999000 }, "12h", now, false), "870400")
-  assert.equal(Model.replaySince(["a", "b"], { a: 500000 }, "all", now, false), "all")
-  assert.equal(Model.replaySince(["a", "b"], {}, "12h", now, false), "12h")
-  assert.equal(Model.replaySince(["a", "b"], {}, "none", now, false), "")
+  assert.equal(Model.replaySince(["a", "b"], { a: 500000, b: 400000 }, {}, "all", now, false), "400000")
+  assert.equal(Model.replaySince(["a", "b"], { a: 500000 }, {}, "none", now, false), "500000")
+  assert.equal(Model.replaySince(["a", "b"], { a: 500000 }, {}, "12h", now, false), "500000")
+  assert.equal(Model.replaySince(["a", "b"], { a: 999000 }, {}, "12h", now, false), "870400")
+  assert.equal(Model.replaySince(["a", "b"], { a: 500000 }, {}, "all", now, false), "all")
+  assert.equal(Model.replaySince(["a", "b"], {}, {}, "12h", now, false), "12h")
+  assert.equal(Model.replaySince(["a", "b"], {}, {}, "none", now, false), "913600")
+})
+
+test("a topic whose first load was cut off resumes from its first connection", () => {
+  const now = 1000000
+  assert.equal(Model.replaySince(["a", "b"], { a: 990000 }, { b: 700000 }, "1h", now, false), "700000")
+  assert.equal(Model.replaySince(["b"], {}, { b: 700000 }, "all", now, false), "all")
+  assert.equal(Model.beforeReplay(700001, 0, 700000, "1h", now, false), false)
+  assert.equal(Model.beforeReplay(600000, 0, 700000, "1h", now, false), true)
 })
 
 test("replaySince on reload never starts after the oldest cursor", () => {
   const now = 1000000
-  assert.equal(Model.replaySince(["a"], { a: 500000 }, "none", now, true), "500000")
-  assert.equal(Model.replaySince(["a"], { a: 500000 }, "12h", now, true), "500000")
-  assert.equal(Model.replaySince(["a"], { a: 999000 }, "12h", now, true), "870400")
-  assert.equal(Model.replaySince(["a"], { a: 500000 }, "all", now, true), "all")
+  assert.equal(Model.replaySince(["a"], { a: 500000 }, {}, "none", now, true), "500000")
+  assert.equal(Model.replaySince(["a"], { a: 500000 }, {}, "12h", now, true), "500000")
+  assert.equal(Model.replaySince(["a"], { a: 999000 }, {}, "12h", now, true), "870400")
+  assert.equal(Model.replaySince(["a"], { a: 500000 }, {}, "all", now, true), "all")
 })
 
 test("beforeReplay keeps each topic to its own starting point", () => {
   const base = 1000000
-  assert.equal(Model.beforeReplay(900000, 0, "none", base, false), true)
-  assert.equal(Model.beforeReplay(base + 1, 0, "none", base, false), false)
-  assert.equal(Model.beforeReplay(base - 50000, 0, "12h", base, false), true)
-  assert.equal(Model.beforeReplay(base - 40000, 0, "12h", base, false), false)
-  assert.equal(Model.beforeReplay(100, 0, "all", base, false), false)
-  assert.equal(Model.beforeReplay(400000, 500000, "none", base, false), true)
-  assert.equal(Model.beforeReplay(499990, 500000, "none", base, false), false)
-  assert.equal(Model.beforeReplay(400000, 500000, "all", base, true), false)
-  assert.equal(Model.beforeReplay(base + 1, base + 7200, "all", base, false), false)
-  assert.equal(Model.beforeReplay(0, 500000, "none", base, false), false)
+  assert.equal(Model.beforeReplay(900000, 0, 0, "none", base, false), true)
+  assert.equal(Model.beforeReplay(base + 1, 0, 0, "none", base, false), false)
+  assert.equal(Model.beforeReplay(base - 10, 0, 0, "none", base, false), true)
+  assert.equal(Model.beforeReplay(base - 50000, 0, 0, "12h", base, false), true)
+  assert.equal(Model.beforeReplay(base - 40000, 0, 0, "12h", base, false), false)
+  assert.equal(Model.beforeReplay(100, 0, 0, "all", base, false), false)
+  assert.equal(Model.beforeReplay(400000, 500000, 0, "none", base, false), true)
+  assert.equal(Model.beforeReplay(499990, 500000, 0, "none", base, false), false)
+  assert.equal(Model.beforeReplay(400000, 500000, 0, "all", base, true), false)
+  assert.equal(Model.beforeReplay(base + 1, base + 7200, 0, "all", base, false), false)
+  assert.equal(Model.beforeReplay(0, 500000, 0, "none", base, false), false)
 })
 
 test("streamBase is the server time when the connection started", () => {

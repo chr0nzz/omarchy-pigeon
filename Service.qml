@@ -473,7 +473,7 @@ Item {
     heldCursors = ({})
     streamDelivered = null
     historyDelivered = null
-    var since = Model.replaySince(streamTopics, cursors, streamBackfill, streamStartedAt, streamReload)
+    var since = Model.replaySince(streamTopics, cursors, baselines, streamBackfill, streamStartedAt, streamReload)
     lastHttpCode = 0
     lastHttpBody = ""
     lastStderr = ""
@@ -619,8 +619,9 @@ Item {
     var cursor = Number(cursors[topic] || 0)
     var time = Number(raw.time || 0)
     var snap = Number(streamCursors[topic] || 0)
-    if (!streamSettled && Model.beforeReplay(time, snap, streamBackfill, streamBase, streamReload)) return
-    var isNew = Model.arrivedNew(time, snap, Number(baselines[topic] || 0), streamBase)
+    var baseline = Number(baselines[topic] || 0)
+    if (!streamSettled && Model.beforeReplay(time, snap, baseline, streamBackfill, streamBase, streamReload)) return
+    var isNew = Model.arrivedNew(time, snap, baseline, streamBase)
     var own = isOwnMessage(raw)
     var msg = Model.normalizeMessage(raw, isNew && !own)
     if (!msg) return
